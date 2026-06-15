@@ -1,0 +1,27 @@
+# Secrets
+.env
+*.session.json
+data/*_session.json
+
+# Generated assets
+assets/*.png
+assets/*.jpg
+assets/*.mp4
+
+# Brand bucket (team drops reference images locally)
+brand/bucket/*
+!brand/bucket/.gitkeep
+brand/notes/*
+!brand/notes/.gitkeep
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# SQLite
+data/*.db
+
+# Logs
+logs/*.log

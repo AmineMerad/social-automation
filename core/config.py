@@ -1,0 +1,114 @@
+"""Centralised config loaded from .env. Touch this when you add new env vars."""
+from __future__ import annotations
+
+from pathlib import Path
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=BASE_DIR / ".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    # AI — text
+    groq_api_key: str = ""
+
+    # AI — images & video (Higgsfield)
+    higgsfield_api_key: str = ""
+    higgsfield_api_secret: str = ""
+    higgsfield_image_model: str = "bytedance/seedream/v4/text-to-image"
+    higgsfield_video_model: str = "higgsfield-ai/dop/standard/image-to-video"
+    higgsfield_image_resolution: str = "2K"
+    higgsfield_video_enabled: bool = True
+
+    # Publishing (Outstand unified API)
+    publish_backend: str = "outstand"  # outstand | playwright
+    outstand_api_key: str = ""
+    # Comma-separated networks to publish (empty = all connected accounts)
+    outstand_accounts: str = "x,linkedin,instagram,tiktok"
+
+    # Legacy — Together AI (deprecated, kept for rollback)
+    together_api_key: str = ""
+
+    # Brand
+    brand_name: str = "wasat"
+    niche: str = (
+        "automated halal investment platform — Shariah-compliant portfolios, "
+        "low fees, transparent screening"
+    )
+    brand_voice: str = (
+        "trustworthy like a private banker, sharp like a fintech founder. "
+        "Confident on returns and methodology. Specific about screening "
+        "(AAOIFI, sukuk, shariah-compliant equities, riba-free). Never "
+        "preachy about Islam, never reduces the faith to a marketing "
+        "checkbox. Numbers and transparency over hype. Skeptical of "
+        "conventional finance. Treats the audience as smart professionals."
+    )
+    target_audience: str = (
+        "Muslim professionals 25-50, value-aligned investors, often first or "
+        "second-generation immigrants in the West, salary + savings, burned "
+        "by high-fee advisors, tired of riba-based options. Skeptical of "
+        "marketing. Will read the methodology."
+    )
+    brand_primary_hex: str = "00CC99"
+    brand_secondary_hex: str = "6953FE"
+    brand_font_headline: str = "Switzer"
+    brand_font_body: str = "Plus Jakarta Sans"
+
+    # Schedule
+    posts_per_month: int = 15
+    post_hour: int = 9
+    post_minute: int = 0
+    timezone: str = "Europe/Paris"
+
+    # X / Twitter
+    x_api_key: str = ""
+    x_api_secret: str = ""
+    x_access_token: str = ""
+    x_access_secret: str = ""
+    x_bearer_token: str = ""
+
+    # Instagram
+    instagram_username: str = ""
+    instagram_password: str = ""
+    instagram_business_id: str = ""
+    meta_access_token: str = ""
+
+    # LinkedIn
+    linkedin_email: str = ""
+    linkedin_password: str = ""
+
+    # TikTok
+    tiktok_username: str = ""
+    tiktok_password: str = ""
+
+    # Comment reply
+    auto_reply: str = "enabled"
+    reply_voice: str = "friendly, helpful, brief"
+
+    # Paths
+    data_dir: Path = BASE_DIR / "data"
+    assets_dir: Path = BASE_DIR / "assets"
+    logs_dir: Path = BASE_DIR / "logs"
+    brand_dir: Path = BASE_DIR / "brand"
+    bucket_dir: Path = BASE_DIR / "brand" / "bucket"
+    guidelines_path: Path = BASE_DIR / "brand" / "guidelines.md"
+    brand_notes_dir: Path = BASE_DIR / "brand" / "notes"
+
+    # Brand bucket — vision model for fast image extraction (Groq)
+    vision_model: str = "llama-3.2-11b-vision-preview"
+
+    def ensure_dirs(self) -> None:
+        for d in (
+            self.data_dir, self.assets_dir, self.logs_dir,
+            self.brand_dir, self.bucket_dir, self.brand_notes_dir,
+        ):
+            d.mkdir(parents=True, exist_ok=True)
+
+
+settings = Settings()
+settings.ensure_dirs()

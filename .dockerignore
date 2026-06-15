@@ -1,0 +1,28 @@
+.venv
+venv
+__pycache__
+*.pyc
+*.pyo
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+
+# Persistent state — mounted as volumes, not baked into image
+data/*
+assets/*
+logs/*
+*.db
+*.session.json
+
+# Local / IDE
+.cursor
+*.md
+!README.md
+plan.md
+
+# Docker
+Dockerfile
+docker-compose*.yml
+deploy/

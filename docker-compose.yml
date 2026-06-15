@@ -1,0 +1,12 @@
+services:
+  scheduler:
+    build: .
+    image: social-automation:latest
+    container_name: social-automation
+    command: python main.py run
+    env_file: .env
+    volumes:
+      - ./data:/app/data
+      - ./assets:/app/assets
+      - ./logs:/app/logs
+    restart: unless-stopped

@@ -1,0 +1,24 @@
+# Core
+python-dotenv==1.0.1
+pydantic==2.9.2
+pydantic-settings==2.6.1
+SQLAlchemy==2.0.36
+APScheduler==3.10.4
+rich==13.9.4
+typer==0.13.0
+
+# AI — text
+groq==0.11.0
+
+# AI — images & video (Higgsfield)
+higgsfield-client>=0.1.0
+
+# Publishing — unified social API
+requests==2.32.3
+tenacity==9.0.0
+Pillow==11.0.0
+
+# Legacy Playwright path (only if PUBLISH_BACKEND=playwright)
+# pip install playwright tweepy && playwright install chromium
+playwright==1.48.0
+tweepy==4.14.0
