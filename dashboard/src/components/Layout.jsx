@@ -5,7 +5,7 @@ export default function Layout() {
   return (
     <div className="min-h-screen bg-bg">
       <Sidebar />
-      <main className="ml-[200px] min-h-screen">
+      <main className="ml-[220px] min-h-screen">
         <Outlet />
       </main>
     </div>

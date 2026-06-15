@@ -53,75 +53,90 @@ export default function PlanDetail() {
     setActing(false);
   };
 
-  if (error) return <div className="p-8"><div className="bg-accent/10 border border-accent/30 text-accent text-sm rounded-lg px-4 py-3">{error}</div></div>;
-  if (!plan) return <div className="p-8 flex items-center justify-center h-48 text-text-dim"><span className="inline-block w-2 h-2 rounded-full bg-accent animate-pulse mr-2" /> Loading...</div>;
+  if (error) return <div className="p-8"><div className="bg-accent/10 border border-accent/30 text-accent text-sm rounded-lg px-4 py-3">
+    <span className="inline-flex items-center gap-2">
+      <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>
+      {error}
+    </span>
+  </div></div>;
+  if (!plan) return <div className="p-8 flex items-center justify-center h-48 text-text-dim"><span className="inline-block w-1.5 h-1.5 rounded-full bg-accent animate-pulse mr-2" /> Loading...</div>;
 
   const approved = plan.ideas?.filter((i) => i.status === 'approved').length || 0;
 
   return (
     <div className="p-8 max-w-[960px]">
-      <button onClick={() => navigate('/plans')} className="text-text-dim text-sm hover:text-text mb-6 flex items-center gap-1.5">&larr; Back to plans</button>
+      <button onClick={() => navigate('/plans')} className="text-text-dim text-sm hover:text-text mb-6 flex items-center gap-1.5 transition-colors">&larr; <span>Back to plans</span></button>
 
       <div className="flex items-start justify-between mb-8">
         <div>
           <div className="flex items-center gap-3 mb-1">
-            <h1 className="text-xl font-semibold">Plan {plan.month}/{plan.year}</h1>
+            <h1 className="text-xl font-semibold tracking-tight">Plan {plan.month}/{plan.year}</h1>
             <StatusBadge status={plan.status} />
           </div>
-          <p className="text-text-dim text-sm mt-1">{plan.ideas_count} ideas · {approved} approved</p>
+          <p className="text-text-dim text-sm mt-1">{plan.ideas_count} ideas · <span className="text-green">{approved} approved</span></p>
         </div>
         <div className="flex gap-2">
           {plan.status === 'voting' && (
             <>
-              <button onClick={handlePropose} disabled={acting} className="border border-border text-text-dim text-sm px-4 py-2 rounded hover:text-text transition-colors disabled:opacity-50">
+              <button onClick={handlePropose} disabled={acting} className="border border-border text-text-dim text-sm px-4 py-2 rounded-lg hover:text-text hover:border-text-muted transition-all disabled:opacity-50">
                 Propose Ideas
               </button>
-              <button onClick={handleFinalize} disabled={acting} className="bg-accent text-white text-sm px-4 py-2 rounded hover:bg-accent-dim transition-colors disabled:opacity-50">
+              <button onClick={handleFinalize} disabled={acting} className="bg-accent text-white text-sm px-5 py-2 rounded-lg hover:bg-accent-dim transition-all disabled:opacity-50 shadow-[0_0_12px_rgba(220,38,38,0.25)]">
                 Finalize
               </button>
             </>
           )}
           {plan.status === 'approved' && (
-            <button onClick={handleGenerate} disabled={acting} className="bg-accent text-white text-sm px-4 py-2 rounded hover:bg-accent-dim transition-colors disabled:opacity-50">
-              Generate Posts
+            <button onClick={handleGenerate} disabled={acting} className="bg-accent text-white text-sm px-5 py-2 rounded-lg hover:bg-accent-dim transition-all disabled:opacity-50 shadow-[0_0_12px_rgba(220,38,38,0.25)]">
+              {acting ? 'Generating...' : 'Generate Posts'}
             </button>
           )}
         </div>
       </div>
 
       {plan.ideas?.length > 0 ? (
-        <div className="space-y-2">
+        <div className="space-y-1.5">
           {plan.ideas.map((idea) => (
-            <div key={idea.id} className="bg-surface border border-border rounded-lg px-5 py-4">
+            <div key={idea.id} className="bg-surface border border-border rounded-lg px-5 py-4 hover:border-accent/10 transition-colors">
               <div className="flex items-start justify-between">
-                <div className="flex-1">
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="font-mono text-text-dim text-[10px]">D{idea.day}</span>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 mb-1 flex-wrap">
+                    <span className="font-mono text-text-dim text-[10px] bg-bg px-1.5 py-0.5 rounded">D{idea.day}</span>
                     <StatusBadge status={idea.status} />
                     {idea.category && <span className="text-[10px] text-text-muted uppercase tracking-wider">{idea.category}</span>}
                   </div>
                   <div className="text-sm font-medium">{idea.title}</div>
-                  {idea.angle && <p className="text-xs text-text-dim mt-0.5">{idea.angle}</p>}
+                  {idea.angle && <p className="text-xs text-text-dim mt-0.5 leading-relaxed">{idea.angle}</p>}
                   {idea.vote_note && <p className="text-xs text-text-muted mt-1 italic">Note: {idea.vote_note}</p>}
                   {idea.post_id && (
-                    <button onClick={() => navigate(`/posts/${idea.post_id}`)} className="text-xs text-accent hover:underline mt-1">
+                    <button onClick={() => navigate(`/posts/${idea.post_id}`)} className="text-xs text-accent hover:underline mt-1 inline-flex items-center gap-1">
                       View post #{idea.post_id} &rarr;
                     </button>
                   )}
                 </div>
                 {plan.status === 'voting' && idea.status === 'voting' && (
-                  <div className="flex items-center gap-2 ml-4 shrink-0">
+                  <div className="flex items-center gap-1.5 ml-4 shrink-0">
                     <input
                       placeholder="Note..."
                       value={note[idea.id] || ''}
                       onChange={(e) => setNote({ ...note, [idea.id]: e.target.value })}
-                      className="w-28 bg-bg border border-border rounded px-2 py-1 text-xs text-text outline-none focus:border-accent"
+                      className="w-24 bg-bg border border-border rounded px-2 py-1 text-xs text-text outline-none focus:border-accent transition-colors"
                     />
-                    <button onClick={() => handleVote(idea.id, 'approve')} disabled={acting} className="px-3 py-1 text-xs bg-green/20 text-green border border-green/30 rounded hover:bg-green/30 transition-colors">
-                      ✓
+                    <button
+                      onClick={() => handleVote(idea.id, 'approve')}
+                      disabled={acting}
+                      className="px-2.5 py-1 text-xs bg-green/10 text-green border border-green/20 rounded-lg hover:bg-green/20 transition-all"
+                      title="Approve"
+                    >
+                      <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="20 6 9 17 4 12" /></svg>
                     </button>
-                    <button onClick={() => handleVote(idea.id, 'reject')} disabled={acting} className="px-3 py-1 text-xs bg-accent/20 text-accent border border-accent/30 rounded hover:bg-accent/30 transition-colors">
-                      ✕
+                    <button
+                      onClick={() => handleVote(idea.id, 'reject')}
+                      disabled={acting}
+                      className="px-2.5 py-1 text-xs bg-accent/10 text-accent border border-accent/20 rounded-lg hover:bg-accent/20 transition-all"
+                      title="Reject"
+                    >
+                      <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
                     </button>
                   </div>
                 )}
@@ -131,7 +146,7 @@ export default function PlanDetail() {
         </div>
       ) : (
         <div className="text-text-dim text-sm text-center py-16 border border-dashed border-border rounded-lg">
-          No ideas yet. Click "Propose Ideas" to generate.
+          No ideas yet. Click <span className="text-text font-medium">&ldquo;Propose Ideas&rdquo;</span> to generate.
         </div>
       )}
     </div>

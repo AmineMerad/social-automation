@@ -14,8 +14,10 @@
   --color-green: #22c55e;
   --color-yellow: #eab308;
   --color-blue: #3b82f6;
+  --font-display: "Bungee", cursive;
+  --font-display: "Fredoka", sans-serif;
   --font-mono: "DM Mono", monospace;
-  --font-body: "Inter", sans-serif;
+  --font-body: "Fredoka", sans-serif;
 }
 
 body {
@@ -38,4 +40,15 @@ body {
 }
 ::-webkit-scrollbar-thumb:hover {
   background: var(--color-text-muted);
+}
+
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
