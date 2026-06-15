@@ -110,9 +110,10 @@ class Settings(BaseSettings):
     r2_public_url: str = ""  # e.g. https://pub-xxxxx.r2.dev
     r2_region: str = "auto"
 
-    # OpenRouter — vision and LLM API (alternative to Groq for vision)
+    # OpenRouter — vision and LLM API (alternative to Groq for vision and text)
     openrouter_api_key: str = ""
     openrouter_vision_model: str = "openai/gpt-4o"  # fallback: anthropic/claude-3.5-sonnet
+    openrouter_llm_model: str = "openai/gpt-4o"  # text/idea generation: gpt-4o, claude-3.5-sonnet, etc.
 
     def ensure_dirs(self) -> None:
         for d in (

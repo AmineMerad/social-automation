@@ -9,6 +9,7 @@
   preview <id>      — show what a post would look like on each platform
   bucket            — brand image bucket management
   plan              — monthly content planning and voting
+  r2                — Cloudflare R2 object storage (upload, list, delete, sync)
   agent run <goal>  — run a goal through the AI agent orchestrator
   agent status      — show registered agents and health
 """

@@ -1,5 +1,5 @@
-"""Thin wrapper around Groq for all LLM calls.
-Swap providers here — every other file talks to this."""
+"""Thin wrapper around LLM providers. Routes through OpenRouter when configured,
+falls back to Groq. Every other file talks to this."""
 from __future__ import annotations
 
 import base64
@@ -34,24 +34,47 @@ DEFAULT_MODEL = "llama-3.3-70b-versatile"
 FAST_MODEL = "llama-3.1-8b-instant"
 
 
-@retry(stop=stop_after_attempt(3), wait=wait_exponential(min=2, max=10))
+def _openrouter_client():
+    """Return an OpenRouterClient for text if configured, else None."""
+    if settings.openrouter_api_key:
+        from integrations.openrouter import OpenRouterClient
+        return OpenRouterClient(model=settings.openrouter_llm_model)
+    return None
+
+
 def chat(messages: list[dict], model: str = DEFAULT_MODEL,
          temperature: float = 0.8, max_tokens: int = 1500) -> str:
-    """Generic chat call. Returns the assistant text content."""
+    """Generic chat call. Tries OpenRouter first if configured, falls back to Groq."""
     log.info(f"LLM call: model={model} messages={len(messages)}")
-    resp = client().chat.completions.create(
-        model=model,
-        messages=messages,
-        temperature=temperature,
-        max_tokens=max_tokens,
-    )
-    return resp.choices[0].message.content or ""
+
+    orc = _openrouter_client()
+    if orc:
+        try:
+            return orc.chat(messages, temperature=temperature, max_tokens=max_tokens)
+        except Exception as e:
+            log.warning(f"OpenRouter chat failed, falling back to Groq: {e}")
+
+    if not settings.groq_api_key:
+        raise RuntimeError("GROQ_API_KEY missing — fill .env")
+
+    groq_client = client()
+
+    @retry(stop=stop_after_attempt(3), wait=wait_exponential(min=2, max=10))
+    def _do_chat():
+        resp = groq_client.chat.completions.create(
+            model=model,
+            messages=messages,
+            temperature=temperature,
+            max_tokens=max_tokens,
+        )
+        return resp.choices[0].message.content or ""
+
+    return _do_chat()
 
 
 def chat_json(messages: list[dict], model: str = DEFAULT_MODEL) -> Any:
-    """Like chat() but parses the response as JSON. Retries on parse failure."""
+    """Like chat() but parses the response as JSON. Tries OpenRouter first if configured."""
     raw = chat(messages, model=model, temperature=0.7)
-    # Strip code fences if the model added them
     raw = raw.strip()
     if raw.startswith("```"):
         raw = raw.split("```", 2)[1]

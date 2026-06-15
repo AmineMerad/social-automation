@@ -98,6 +98,27 @@ _register_platform_tools()
 
 
 @tool(
+    "generate_video",
+    "Generate a short video from a text prompt using Higgsfield (image-to-video with placeholder). Saves to assets/.",
+    {
+        "type": "object",
+        "properties": {
+            "prompt": {"type": "string", "description": "Video topic or visual description for the motion animation"},
+            "model": {"type": "string", "description": "Higgsfield video model (default: from .env)"},
+        },
+        "required": ["prompt"],
+    },
+)
+async def generate_video(prompt: str, model: str | None = None) -> str:
+    from core import image_gen
+    try:
+        path = image_gen.generate_video_from_prompt(prompt, model=model)
+        return f"Video saved to {path}"
+    except Exception as e:
+        return f"Video generation failed: {e}"
+
+
+@tool(
     "monthly_status",
     "Show the current month's content plan status",
     {

@@ -172,3 +172,61 @@ def generate_post_media(
             log.warning(f"TikTok video gen failed, will post image instead: {e}")
 
     return out
+
+
+@retry(stop=stop_after_attempt(2), wait=wait_exponential(min=5, max=45))
+def generate_video_from_prompt(
+    prompt: str,
+    output_path: Path | None = None,
+    model: str | None = None,
+) -> Path:
+    """Text-to-video via Higgsfield. Creates a text-overlay placeholder image
+    (no AI image model) and animates it with image-to-video.
+
+    The placeholder uses brand colors so the video feels on-brand even without
+    a generated image."""
+    try:
+        from PIL import Image, ImageDraw, ImageFont
+    except ImportError:
+        raise RuntimeError("Pillow required for text-to-video placeholder — pip install Pillow")
+
+    if output_path is None:
+        output_path = settings.assets_dir / f"vid_{int(time.time())}_{uuid.uuid4().hex[:6]}.mp4"
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    bg_color = settings.brand_primary_hex or "00CC99"
+    bg_color = bg_color.lstrip("#")
+    try:
+        r, g, b = int(bg_color[:2], 16), int(bg_color[2:4], 16), int(bg_color[4:6], 16)
+    except ValueError:
+        r, g, b = 0, 204, 153
+
+    placeholder = settings.assets_dir / f"placeholder_{uuid.uuid4().hex[:6]}.png"
+    img = Image.new("RGB", (1080, 1920), (r, g, b))
+    draw = ImageDraw.Draw(img)
+
+    try:
+        font = ImageFont.truetype("/System/Library/Fonts/Helvetica.ttc", 48)
+    except OSError:
+        font = ImageFont.load_default()
+
+    lines = [s.strip() + "." for s in prompt.split(". ") if s.strip()]
+    text = "\n".join(lines[:6])
+
+    bbox = draw.multiline_textbbox((0, 0), text, font=font)
+    tx = (img.width - bbox[2]) / 2
+    ty = (img.height - bbox[3]) / 2
+    draw.multiline_text((tx, ty), text, fill=(255, 255, 255), font=font, align="center")
+    placeholder.parent.mkdir(parents=True, exist_ok=True)
+    img.save(placeholder, "PNG")
+
+    try:
+        result = generate_video_from_image(
+            placeholder,
+            f"Cinematic motion, slow zoom in. {prompt}",
+            output_path=output_path,
+            model=model,
+        )
+        return result
+    finally:
+        placeholder.unlink(missing_ok=True)
