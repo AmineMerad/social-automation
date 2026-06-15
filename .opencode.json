@@ -1,0 +1,70 @@
+{
+  "agents": {
+    "marketer": {
+      "model": "claude-3.7-sonnet",
+      "maxTokens": 8000
+    },
+    "researcher": {
+      "model": "claude-3.5-haiku",
+      "maxTokens": 4000
+    }
+  },
+  "mcpServers": {
+    "marketing": {
+      "type": "stdio",
+      "command": "python",
+      "args": ["opencode/mcp/marketing-server.py"],
+      "env": [
+        "GROQ_API_KEY",
+        "OUTSTAND_API_KEY",
+        "HIGGSFIELD_API_KEY",
+        "HIGGSFIELD_API_SECRET",
+        "APIFY_API_KEY",
+        "TWILIO_ACCOUNT_SID",
+        "TWILIO_AUTH_TOKEN"
+      ]
+    }
+  },
+  "customCommands": [
+    {
+      "name": "generate-linkedin-post",
+      "description": "Generate a LinkedIn post — professional long-form (600-1200 chars), image/document, 3-5 hashtags",
+      "path": "opencode/commands/generate-linkedin-post.md"
+    },
+    {
+      "name": "generate-facebook-post",
+      "description": "Generate a Facebook post — conversational (300-800 chars), image/video/carousel, ends with a question",
+      "path": "opencode/commands/generate-facebook-post.md"
+    },
+    {
+      "name": "generate-instagram-post",
+      "description": "Generate an Instagram post — visual-first (800-1500 chars), image/carousel/reel, 5-10 hashtags",
+      "path": "opencode/commands/generate-instagram-post.md"
+    },
+    {
+      "name": "generate-tiktok-post",
+      "description": "Generate a TikTok post — short caption (≤300 chars), 9:16 video concept, 3-5 hashtags",
+      "path": "opencode/commands/generate-tiktok-post.md"
+    },
+    {
+      "name": "generate-reddit-post",
+      "description": "Generate a Reddit post — community discussion (1000-2000 chars), text/link/image, subreddit-specific",
+      "path": "opencode/commands/generate-reddit-post.md"
+    },
+    {
+      "name": "generate-post",
+      "description": "Generate a post for any platform — use --platform to target linkedin, facebook, instagram, tiktok, or reddit",
+      "path": "opencode/commands/generate-post.md"
+    },
+    {
+      "name": "research-topic",
+      "description": "Research a topic for content ideas — find trending angles, competitor content, and viral opportunities",
+      "path": "opencode/commands/research-topic.md"
+    },
+    {
+      "name": "monthly-status",
+      "description": "Show the current month's content plan — approved ideas, pending votes, and next steps",
+      "path": "opencode/commands/monthly-status.md"
+    }
+  ]
+}

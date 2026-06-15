@@ -72,6 +72,22 @@ def generate_platform_captions(topic: str) -> dict[str, str]:
     return chat_json(prompts.caption_messages(topic))
 
 
+def generate_single_caption(topic: str, platform: str) -> str:
+    """Generate a caption for a single platform.
+
+    Supported platforms: linkedin, facebook, instagram, tiktok, reddit.
+    Falls back to multi-platform JSON extraction for legacy platforms (x).
+    """
+    msg_fn = prompts.single_caption_messages
+    try:
+        result = chat(msg_fn(topic, platform), temperature=0.8, max_tokens=1500)
+        return result.strip().strip('"').strip("'")
+    except Exception as e:
+        log.warning(f"Single caption failed for {platform}, falling back: {e}")
+        all_captions = generate_platform_captions(topic)
+        return all_captions.get(platform, all_captions.get("linkedin", topic))
+
+
 def generate_image_prompt(caption: str) -> str:
     return chat(prompts.image_prompt_messages(caption), model=FAST_MODEL,
                 temperature=0.9, max_tokens=200).strip()

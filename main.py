@@ -1,11 +1,16 @@
 """CLI entry point. Subcommands:
   init              — create the SQLite database
   generate-month    — plan and generate 15 posts for the next month
+  generate-post     — quick single-post generation for any topic
   publish-now       — publish any posts whose scheduled_for has passed
   poll-comments     — one-shot comment fetch + AI reply pass
   run               — long-running scheduler (publishes + polls)
   post <id>         — publish a single post to a single platform
   preview <id>      — show what a post would look like on each platform
+  bucket            — brand image bucket management
+  plan              — monthly content planning and voting
+  agent run <goal>  — run a goal through the AI agent orchestrator
+  agent status      — show registered agents and health
 """
 from __future__ import annotations
 
@@ -307,6 +312,106 @@ def list_posts(limit: int = 20, only_unscheduled: bool = False):
                 "✓" if r.posted_tiktok else "·",
             )
         console.print(t)
+
+
+# ── Agent subcommand group ────────────────────────────────────────────
+
+agent_app = typer.Typer(help="Multi-agent system — decompose goals into sub-tasks")
+
+
+@agent_app.command("run")
+def agent_run(goal: str):
+    """Run any goal through the orchestrator."""
+    import asyncio
+    from agents.orchestrator import OrchestratorAgent
+    logging.basicConfig(level=logging.INFO,
+                        format="%(asctime)s [%(levelname)s] %(message)s")
+    orchestrator = OrchestratorAgent()
+    result = asyncio.run(orchestrator.run(goal))
+    if result.success:
+        console.print(f"✓ {result.summary}", style="green")
+    else:
+        console.print(f"✗ {result.error}", style="red")
+
+
+@agent_app.command("status")
+def agent_status():
+    """Show registered agents and their health."""
+    from agents.orchestrator import OrchestratorAgent
+    orchestrator = OrchestratorAgent()
+    agents = orchestrator.registered_agents()
+    if not agents:
+        console.print("No agents registered yet", style="yellow")
+    else:
+        console.print("Registered agents:", style="green")
+        for a in agents:
+            console.print(f"  • {a}")
+
+
+app.add_typer(agent_app, name="agent")
+
+
+# ── Quick generation command ─────────────────────────────────────────
+
+@app.command("generate-post")
+def generate_post_cmd(
+    topic: str = typer.Argument(..., help="Post topic or angle"),
+    platform: str = typer.Option("all", "--platform", "-p",
+                                  help="Target platform: linkedin, facebook, instagram, tiktok, reddit, x, all"),
+    media: str = typer.Option("auto", "--media", "-m",
+                               help="Media type: image, video, carousel, document, link, text, auto"),
+    subreddit: str = typer.Option(None, "--subreddit", "-sr",
+                                   help="Target subreddit (required for reddit platform)"),
+):
+    """Generate a post for a specific platform with platform-aware formatting."""
+    logging.basicConfig(level=logging.INFO,
+                        format="%(asctime)s [%(levelname)s] %(message)s")
+    from core import llm
+
+    platform_specs = {
+        "linkedin": {"emoji": "💼", "name": "LinkedIn", "media": ["image", "document", "none"]},
+        "facebook": {"emoji": "👍", "name": "Facebook", "media": ["image", "video", "carousel", "none"]},
+        "instagram": {"emoji": "📸", "name": "Instagram", "media": ["image", "carousel", "reel", "none"]},
+        "tiktok": {"emoji": "🎵", "name": "TikTok", "media": ["video", "image", "none"]},
+        "reddit": {"emoji": "👤", "name": "Reddit", "media": ["text", "link", "image"]},
+        "x": {"emoji": "🐦", "name": "X / Twitter", "media": ["image", "none"]},
+    }
+
+    if platform == "all":
+        if subreddit:
+            console.print("[yellow]--subreddit is ignored when generating for all platforms[/]")
+        t = Table(title=f"Post ideas for: {topic[:60]}")
+        t.add_column("Platform", style="cyan")
+        t.add_column("Caption", style="white", overflow="fold")
+        captions = llm.generate_platform_captions(topic)
+        for plat in ("x", "linkedin", "instagram", "tiktok"):
+            spec = platform_specs.get(plat, {})
+            label = f"{spec.get('emoji', '')} {spec.get('name', plat)}"
+            t.add_row(label, captions.get(plat, "")[:200])
+        console.print(t)
+        return
+
+    if platform not in platform_specs:
+        console.print(f"[red]Unknown platform: {platform}. Choose from: {', '.join(platform_specs.keys())}[/]")
+        raise typer.Exit(1)
+
+    if platform == "reddit" and not subreddit:
+        console.print("[red]--subreddit is required for reddit posts (e.g., --subreddit halalinvesting)[/]")
+        raise typer.Exit(1)
+
+    spec = platform_specs[platform]
+    caption = llm.generate_single_caption(topic, platform)
+
+    media_note = ""
+    if media != "auto":
+        valid_media = spec["media"]
+        if media not in valid_media:
+            console.print(f"[yellow]Warning: '{media}' not typical for {platform}. Typical: {', '.join(valid_media)}[/]")
+        media_note = f"\n[dim]Media: {media}[/]"
+
+    reddit_note = f"\n[dim]Subreddit: r/{subreddit}[/]" if subreddit else ""
+    header = f"[bold]{spec['emoji']} {spec['name']} post[/bold]"
+    console.print(f"{header}\n{reddit_note}{media_note}\n\n{caption}")
 
 
 if __name__ == "__main__":

@@ -74,6 +74,95 @@ The core IDEA must be the same. The execution differs by platform.
 Return JSON only. No prose around it."""
 
 
+# ---- SINGLE-PLATFORM CAPTION GENERATION ----
+# Used by generate-post <topic> --platform <name> for targeted creation.
+
+SINGLE_LINKEDIN_SYSTEM = CAPTION_SYSTEM + """
+
+You are writing ONE post for LinkedIn ONLY.
+
+LinkedIn rules:
+- 600–1200 characters. Professional but human. Not corporate.
+- Open with the insight, not a greeting. No "I'm excited to announce…"
+- Use 1–2 line breaks for readability.
+- End with a question or a concrete takeaway — NOT a "what do you think?" softball.
+- 3–5 hashtags at the very end.
+- Frame expertise as *experience*, not *authority*. You've done the work.
+- Support claims with specific numbers, ratios, or observations.
+- No emoji spam. One well-placed emoji is fine.
+- For SaaS promotion: lead with the problem the tool solves, not the feature list."""
+
+SINGLE_FACEBOOK_SYSTEM = CAPTION_SYSTEM + """
+
+You are writing ONE post for Facebook ONLY.
+
+Facebook rules:
+- 300–800 characters. Conversational, warm, engaging.
+- First 2 lines are the hook — people scroll fast.
+- Use line breaks every 2–3 sentences. Short paragraphs.
+- 2–4 hashtags max. Don't over-tag.
+- Emojis encouraged where they add emotion or emphasis.
+- End with a question to drive comments and engagement.
+- Storytelling works best: "I noticed something interesting…" or "Here's what happened when…"
+- For groups: acknowledge the community. Be a member, not a broadcaster.
+- Can be slightly more personal than LinkedIn. Behind-the-scenes works well here.
+- For SaaS: show the before/after. What was the pain point? How did the tool fix it?"""
+
+SINGLE_INSTAGRAM_SYSTEM = CAPTION_SYSTEM + """
+
+You are writing ONE post for Instagram ONLY.
+
+Instagram rules:
+- 800–1500 characters. Storytelling tone. The caption should feel like a mini-essay.
+- First line is the hook — make them tap "more".
+- Line breaks every 1–2 sentences. Air is free.
+- 5–10 hashtags at the end. Mix broad and niche tags.
+- Emojis are OK if they're doing narrative work, not decorating.
+- The visual (image or carousel or Reel) is the star. The caption earns the engagement.
+- For carousels: each slide should have a narrative arc in the caption.
+- Use "you" and "your" — speak to the reader directly.
+- CTA can be softer: "save this for later", "share with someone who needs this".
+- For SaaS: show the tool in context. Screenshots, workflows, results."""
+
+SINGLE_TIKTOK_SYSTEM = CAPTION_SYSTEM + """
+
+You are writing ONE post for TikTok ONLY.
+
+TikTok rules:
+- ≤ 300 characters. Short. Punchy. The caption earns the watch.
+- The video (9:16, 30–60 seconds) does the heavy lifting. The caption is the hook + context.
+- First 1–2 lines must be readable without tapping "more".
+- 3–5 hashtags. Use trending/niche combinations.
+- No long paragraphs. One or two sentences max.
+- Sound or trend references help: "this sound + this insight = 💥"
+- Educational content works: "POV: you just found out…", "Here's why…"
+- For SaaS: show the tool in action. Screen recordings. Before/after. Speed up the demo.
+- CTA: "follow for more [niche] tips" or "link in bio" if applicable."""
+
+SINGLE_REDDIT_SYSTEM = CAPTION_SYSTEM + """
+
+You are writing ONE post for Reddit ONLY.
+
+Reddit rules:
+- 1000–2000 characters for a text post (self-post). Authentic, not marketing-y.
+- No hashtags. Reddit doesn't use them.
+- No emojis unless the subreddit culture expects them.
+- Flair matters: know which subreddit you're posting to.
+- Lead with value, not promotion. Redditors smell ads instantly.
+- Post types:
+  1. Text/self-post: a story, question, or detailed insight.
+  2. Link post: share a resource with context in the title.
+  3. Image/video: let the visual speak, add context in title.
+- Title is critical: 50–120 characters, specific, curiosity-gap or clear value.
+- Frame SaaS promotion as:
+  - "I built [X] to solve [Y]" (sharing a project)
+  - "We benchmarked [industry data] — here's what we found" (original research)
+  - "Trying to figure out [problem] — anyone else?" (community discussion)
+- Never start with "Hey guys" or "Just wanted to share…" Be direct.
+- Engage with comments after posting. Reddit rewards participation.
+- For SaaS: AMA-style posts work. "I'm the founder of [SaaS], ask me anything about [niche]."""
+
+
 # ---- IMAGE PROMPT GENERATION ----
 IMAGE_PROMPT_SYSTEM = f"""You write image-generation prompts for FLUX / Stable Diffusion.
 Your prompts are concrete, visual, and free of camera jargon that doesn't help
@@ -293,3 +382,39 @@ Return strictly valid JSON with keys:
 - use_cases (when to reuse this image in social posts — 1-2 sentences)
 
 No religious iconography praise. Flag if image looks off-brand (crescents, stock clichés)."""
+
+
+# ---- Single-platform caption builders ----
+
+PLATFORM_SYSTEMS: dict[str, str] = {
+    "linkedin": SINGLE_LINKEDIN_SYSTEM,
+    "facebook": SINGLE_FACEBOOK_SYSTEM,
+    "instagram": SINGLE_INSTAGRAM_SYSTEM,
+    "tiktok": SINGLE_TIKTOK_SYSTEM,
+    "reddit": SINGLE_REDDIT_SYSTEM,
+}
+
+SINGLE_USER_TEMPLATE = """Post idea / angle:
+{topic}
+
+Write ONE {platform} post for this topic.
+
+Follow the platform rules in the system prompt exactly.
+Return ONLY the post text — no JSON, no explanation, no markdown formatting around it."""
+
+
+def single_caption_messages(topic: str, platform: str) -> list[dict]:
+    """Build messages for a single-platform caption generation."""
+    system = PLATFORM_SYSTEMS.get(platform)
+    if not system:
+        msg = f"No prompt template for platform: {platform}"
+        return [
+            {"role": "system", "content": f"You write social media posts. Brand: {settings.brand_name}."},
+            {"role": "user", "content": f"Write a {platform} post for this topic: {topic}"},
+        ]
+    ctx = brand_context_block()
+    full_system = system + f"\n\n## Brand context\n{ctx}"
+    return [
+        {"role": "system", "content": full_system},
+        {"role": "user", "content": SINGLE_USER_TEMPLATE.format(topic=topic, platform=platform)},
+    ]

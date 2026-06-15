@@ -37,28 +37,64 @@ def tool(name: str, description: str, input_schema: dict | None = None):
 
 # ── Tool implementations ─────────────────────────────────────────────
 
-@tool(
-    "generate_post_idea",
-    "Generate a social media post idea for a given topic",
-    {
-        "type": "object",
-        "properties": {
-            "topic": {"type": "string", "description": "The topic or angle for the post"},
-            "platform": {
-                "type": "string",
-                "enum": ["x", "linkedin", "instagram", "tiktok", "all"],
-                "description": "Target platform",
+PLATFORM_HELP = {
+    "linkedin": "Professional, 600-1200 chars, 3-5 hashtags, image or document",
+    "facebook": "Conversational, 300-800 chars, 2-4 hashtags, image/video/carousel, ends with question",
+    "instagram": "Visual-first, 800-1500 chars, 5-10 hashtags, image/carousel/reel",
+    "tiktok": "Short caption ≤300 chars, 9:16 video, 3-5 hashtags, trend-aware",
+    "reddit": "Subreddit-aware, 1000-2000 chars text, or link/image post, no hashtags",
+    "x": "Punchy ≤280 chars, opinionated, 0-2 hashtags, hook in first 5 words",
+}
+
+def _register_platform_tools():
+    """Register one MCP tool per platform."""
+    for platform, description in PLATFORM_HELP.items():
+        tool_name = f"generate_{platform}_post"
+        tool_desc = f"Generate a {platform.title()} post. {description}"
+
+        schema = {
+            "type": "object",
+            "properties": {
+                "topic": {"type": "string", "description": f"The topic or angle for the {platform} post"},
             },
-        },
-        "required": ["topic"],
-    },
-)
-async def generate_post_idea(topic: str, platform: str = "all") -> str:
-    from core import llm
-    captions = llm.generate_platform_captions(topic)
-    if platform == "all":
-        return json.dumps(captions, indent=2)
-    return captions.get(platform, f"No caption for {platform}")
+            "required": ["topic"],
+        }
+
+        if platform == "reddit":
+            schema["properties"]["subreddit"] = {
+                "type": "string", "description": "Target subreddit name (e.g., halalinvesting, fintech)",
+            }
+            schema["properties"]["post_type"] = {
+                "type": "string", "enum": ["text", "link", "image"],
+                "description": "Reddit post type",
+            }
+            schema["required"] = ["topic", "subreddit"]
+
+        async def make_handler(plat):
+            async def handler(topic: str, **kwargs) -> str:
+                from core import llm
+                try:
+                    if plat in ("linkedin", "facebook", "instagram", "tiktok", "reddit"):
+                        extra = ""
+                        if plat == "reddit":
+                            sub = kwargs.get("subreddit", "general")
+                            ptype = kwargs.get("post_type", "text")
+                            extra = f" [subreddit: r/{sub}, type: {ptype}]"
+                        return llm.generate_single_caption(topic, plat) + extra
+                    return llm.generate_platform_captions(topic).get(plat, f"No caption for {plat}")
+                except Exception as e:
+                    return f"Error generating {plat} post: {e}"
+
+            return handler
+
+        HANDLERS[tool_name] = make_handler(platform)
+        TOOLS[tool_name] = {
+            "name": tool_name,
+            "description": tool_desc,
+            "inputSchema": schema,
+        }
+
+_register_platform_tools()
 
 
 @tool(

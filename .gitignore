@@ -10,6 +10,10 @@ __pycache__/
 *.pyc
 .venv/
 venv/
+agents/__pycache__/
+opencode/__pycache__/
+opencode/mcp/__pycache__/
+
 # Generated assets
 assets/*.png
 assets/*.jpg
@@ -20,12 +24,6 @@ brand/bucket/*
 !brand/bucket/.gitkeep
 brand/notes/*
 !brand/notes/.gitkeep
-
-# Python
-__pycache__/
-*.pyc
-.venv/
-venv/
 
 # SQLite
 data/*.db

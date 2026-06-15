@@ -1,31 +1,31 @@
 ---
 name: generate-post
-description: Generate a social media post for any topic. Creates platform-specific captions (X, LinkedIn, Instagram, TikTok) using the brand voice.
+description: Generate a post for any social platform. Use platform-specific commands (generate-linkedin-post, generate-instagram-post, etc.) for targeted creation with media options.
 ---
 
 # generate-post
 
-Generate a social media post for a given topic.
+Generate a post for a specific social platform. This is the generic entry point — prefer platform-specific commands for richer options.
 
 ## Usage
 
 ```
-generate-post <topic> [--platform <platform>]
+generate-post <topic> --platform linkedin|facebook|instagram|tiktok|reddit
 ```
 
 ## Arguments
 
-- `topic` (required) — The topic, angle, or hook for the post
-- `--platform` (optional) — Target platform: `x`, `linkedin`, `instagram`, `tiktok`, or `all` (default)
+- `topic` (required) — The post topic or angle
+- `--platform` (required) — Target platform
 
-## Examples
+## Platform Commands (recommended)
 
-```
-generate-post "Why Shariah-compliant ETFs outperform during rate cuts" --platform linkedin
-generate-post "Ramadan financial planning tips"
-```
+For full control with media options, use:
 
-## See also
-
-- `research-topic` — Research a topic before generating
-- `monthly-status` — Check current month's plan
+| Command | Description |
+|---------|-------------|
+| `generate-linkedin-post` | Professional long-form, 600-1200 chars, image/document |
+| `generate-facebook-post` | Conversational, 300-800 chars, image/video/carousel |
+| `generate-instagram-post` | Visual-first, 800-1500 chars, image/carousel/reel |
+| `generate-tiktok-post` | Short caption, ≤300 chars, 9:16 video |
+| `generate-reddit-post` | Community discussion, 1000-2000 chars, text/link/image |
