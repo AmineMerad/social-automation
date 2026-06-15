@@ -26,13 +26,10 @@ class Settings(BaseSettings):
     higgsfield_video_enabled: bool = True
 
     # Publishing (Outstand unified API)
-    publish_backend: str = "outstand"  # outstand | playwright
+    publish_backend: str = "outstand"
     outstand_api_key: str = ""
     # Comma-separated networks to publish (empty = all connected accounts)
     outstand_accounts: str = "x,linkedin,instagram,tiktok"
-
-    # Legacy — Together AI (deprecated, kept for rollback)
-    together_api_key: str = ""
 
     # Brand
     brand_name: str = "wasat"
@@ -65,27 +62,6 @@ class Settings(BaseSettings):
     post_minute: int = 0
     timezone: str = "Europe/Paris"
 
-    # X / Twitter
-    x_api_key: str = ""
-    x_api_secret: str = ""
-    x_access_token: str = ""
-    x_access_secret: str = ""
-    x_bearer_token: str = ""
-
-    # Instagram
-    instagram_username: str = ""
-    instagram_password: str = ""
-    instagram_business_id: str = ""
-    meta_access_token: str = ""
-
-    # LinkedIn
-    linkedin_email: str = ""
-    linkedin_password: str = ""
-
-    # TikTok
-    tiktok_username: str = ""
-    tiktok_password: str = ""
-
     # Comment reply
     auto_reply: str = "enabled"
     reply_voice: str = "friendly, helpful, brief"
@@ -109,6 +85,9 @@ class Settings(BaseSettings):
     r2_bucket_name: str = "social-automation"
     r2_public_url: str = ""  # e.g. https://pub-xxxxx.r2.dev
     r2_region: str = "auto"
+
+    # Dashboard API — FastAPI server for frontend
+    dashboard_api_key: str = ""
 
     # OpenRouter — vision and LLM API (alternative to Groq for vision and text)
     openrouter_api_key: str = ""

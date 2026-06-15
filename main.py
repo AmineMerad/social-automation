@@ -10,6 +10,7 @@
   bucket            — brand image bucket management
   plan              — monthly content planning and voting
   r2                — Cloudflare R2 object storage (upload, list, delete, sync)
+  serve             — start the FastAPI dashboard server (dev)
   agent run <goal>  — run a goal through the AI agent orchestrator
   agent status      — show registered agents and health
 """
@@ -428,6 +429,21 @@ def r2_sync(
 
 
 app.add_typer(r2_app, name="r2")
+
+
+@app.command()
+def serve(
+    host: str = "127.0.0.1",
+    port: int = 8000,
+    reload: bool = False,
+):
+    """Start the FastAPI dashboard server."""
+    import uvicorn
+    logging.basicConfig(level=logging.INFO,
+                        format="%(asctime)s [%(levelname)s] %(message)s")
+    console.print(f"Starting API server at [cyan]http://{host}:{port}[/]", style="green")
+    console.print(f"API docs at [cyan]http://{host}:{port}/docs[/]", style="dim")
+    uvicorn.run("api.app:app", host=host, port=port, reload=reload, log_level="info")
 
 
 # ── Quick generation command ─────────────────────────────────────────

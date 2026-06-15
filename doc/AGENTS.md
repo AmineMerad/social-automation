@@ -59,7 +59,7 @@ Schedules and publishes posts across all platforms via Outstand.
 
 Polls comments, generates AI replies, and handles inbound messages.
 
-- **Status**: Migrating from `core/reply_agent.py`
+- **Status**: Migrated from `core/reply_agent.py` (removed)
 - **Capabilities**: comment fetching, reply generation, duplicate detection
 
 ### AnalyticsAgent

@@ -11,7 +11,7 @@ generate-month  →  SQLite (posts + captions + image paths)
        ↓
 scheduler (every 15 min)  →  Outstand API  →  IG / X / LI / TikTok
        ↓
-reply_agent  →  fetch comments  →  Groq reply  →  post reply
+engagement_agent  →  fetch comments  →  LLM reply  →  post reply
 ```
 
 ### Directory Layout (current)
@@ -26,13 +26,12 @@ reply_agent  →  fetch comments  →  Groq reply  →  post reply
 | `core/image_gen.py` | Higgsfield image + video generation |
 | `core/planning.py` | Content planning and team voting |
 | `core/scheduler.py` | APScheduler for publish + comment jobs |
-| `core/reply_agent.py` | AI comment reply loop |
 | `core/brand_context.py` | Brand guidelines + bucket context for prompts |
 | `core/brand_bucket.py` | Vision-based brand image ingestion |
 | `core/outstand_client.py` | Outstand REST API client |
+| `agents/engagement_agent.py` | AI comment reply loop |
 | `platforms/base.py` | Abstract publisher interface |
 | `platforms/outstand.py` | Outstand unified social API publisher |
-| `platforms/*.py` | Legacy Playwright publishers |
 | `main.py` | Typer CLI entry point |
 
 ## Target Architecture

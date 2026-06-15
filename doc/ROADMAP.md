@@ -9,7 +9,7 @@ Goal: Establish documentation, agent framework, and MCP layer without breaking e
 | 1.1 | Create `doc/` directory and all template docs | ✅ |
 | 1.2 | Create `agents/` package with `BaseAgent` | |
 | 1.3 | Create `agents/orchestrator.py` — basic goal decomposition | |
-| 1.4 | Move `reply_agent.py` → `agents/engagement_agent.py` | |
+| 1.4 | Move `reply_agent.py` → `agents/engagement_agent.py` | ✅ |
 | 1.5 | Create `.opencode.json` | |
 | 1.6 | Create basic MCP server with agent tools | |
 | 1.7 | Create opencode custom commands | |

@@ -89,18 +89,18 @@ and `./logs`. See [plan.md](plan.md) for the full roadmap.
 ## Architecture
 
 ```
-                 ┌─────────────────────┐
-                 │ core/scheduler.py   │  ← runs every 15 min
-                 └──────────┬──────────┘
+                 ┌──────────────────────┐
+                 │  core/scheduler.py   │  ← runs every 15 min
+                 └──────────┬───────────┘
                             │
-       ┌────────────────────┼─────────────────────┐
-       ▼                    ▼                     ▼
-content_generator.py   Outstand API publisher    reply_agent (optional)
+       ┌────────────────────┼──────────────────────┐
+       ▼                    ▼                      ▼
+content_generator.py   Outstand API publisher   engagement_agent
    - topic plan          - upload media          - fetch comments
    - captions (Groq)       post to 4 platforms   - LLM reply
    - image/video (HF)    - mark DB row
-       │                    │                     │
-       └────────►  core/db.py (SQLite)  ◄─────────┘
+       │                    │                      │
+       └────────►  core/db.py (SQLite)  ◄──────────┘
                        (Post, Comment)
 ```
 
@@ -114,12 +114,11 @@ content_generator.py   Outstand API publisher    reply_agent (optional)
 | `core/image_gen.py` | Higgsfield (images + TikTok video) |
 | `core/outstand_client.py` | Outstand REST API client |
 | `platforms/outstand.py` | Publish to IG / X / LI / TikTok via Outstand |
+| `platforms/base.py` | Abstract publisher interface |
+| `agents/engagement_agent.py` | AI comment reply loop |
 | `core/prompts.py` | All LLM prompt templates — **edit this to change voice** |
 | `core/content_generator.py` | The "make 15 posts" pipeline |
 | `core/scheduler.py` | APScheduler — runs the publish + comment jobs |
-| `core/reply_agent.py` | AI comment reply loop |
-| `platforms/base.py` | Abstract publisher interface |
-| `platforms/*.py` | Legacy Playwright publishers (`PUBLISH_BACKEND=playwright`) |
 | `main.py` | Typer CLI |
 
 ---
@@ -144,20 +143,8 @@ content_generator.py   Outstand API publisher    reply_agent (optional)
 3. **Don't blast at high frequency.** 1 post / day per platform max.
    We schedule 15/month (~every 2 days) — fine.
 
-4. **Comment auto-reply is off by default** with Outstand until we wire their
-   comment API. Set `AUTO_REPLY=enabled` only with `PUBLISH_BACKEND=playwright`.
-
-5. **Legacy Playwright** — still available via `PUBLISH_BACKEND=playwright` if needed.
+4. **Comment auto-reply is off by default** with Outstand — comment API not wired yet.
 
 ---
 
-## Tearing it down / migrating
 
-If you want to graduate to official APIs later:
-- **X** — set the 4 keys in `.env` and `python main.py run` automatically
-  uses the API
-- **Instagram** — set `META_ACCESS_TOKEN` + `INSTAGRAM_BUSINESS_ID` and the
-  Graph API path kicks in
-- **LinkedIn** — no public option; keep using Playwright
-- **TikTok** — apply for Content Posting API access; rewrite
-  `platforms/tiktok.py:post` to use the SDK

@@ -126,22 +126,10 @@ class EngagementAgent(BaseAgent):
 
 def _build_publishers() -> dict:
     """Build publisher instances for comment polling."""
-    backend = (settings.publish_backend or "outstand").lower()
-    if backend == "outstand":
-        from platforms.outstand import OutstandPublisher
-        return {
-            "x": OutstandPublisher("x"),
-            "instagram": OutstandPublisher("instagram"),
-            "linkedin": OutstandPublisher("linkedin"),
-            "tiktok": OutstandPublisher("tiktok"),
-        }
-    from platforms.linkedin import LinkedInPublisher
-    from platforms.x_twitter import XPublisher
-    from platforms.instagram import InstagramPublisher
-    from platforms.tiktok import TikTokPublisher
+    from platforms.outstand import OutstandPublisher
     return {
-        "x": XPublisher(),
-        "instagram": InstagramPublisher(),
-        "linkedin": LinkedInPublisher(),
-        "tiktok": TikTokPublisher(),
+        "x": OutstandPublisher("x"),
+        "instagram": OutstandPublisher("instagram"),
+        "linkedin": OutstandPublisher("linkedin"),
+        "tiktok": OutstandPublisher("tiktok"),
     }
