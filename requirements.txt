@@ -13,6 +13,9 @@ groq==0.11.0
 # AI — images & video (Higgsfield)
 higgsfield-client>=0.1.0
 
+# Cloudflare R2 — cloud storage (boto3 S3-compatible)
+boto3>=1.35.0
+
 # Publishing — unified social API
 requests==2.32.3
 tenacity==9.0.0

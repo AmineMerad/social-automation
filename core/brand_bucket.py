@@ -1,4 +1,9 @@
-"""Brand image bucket — ingest team visuals and extract fast metadata via vision."""
+"""Brand image bucket — ingest team visuals and extract fast metadata via vision.
+
+Supports both local storage and Cloudflare R2 for team collaboration.
+When R2 is configured, assets are uploaded there and vision analysis uses
+OpenRouter (better models) instead of Groq.
+"""
 from __future__ import annotations
 
 import hashlib
@@ -16,23 +21,43 @@ log = logging.getLogger(__name__)
 
 SUPPORTED = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 
+# R2 paths
+R2_BRAND_PREFIX = "brand/"
+R2_ASSETS_PREFIX = "generated/images/"
 
-def _file_hash(path: Path) -> str:
+_r2: object | None = None
+
+
+def _get_r2():
+    global _r2
+    if _r2 is None and settings.r2_access_key:
+        from integrations.cloudflare import R2Client
+        _r2 = R2Client()
+    return _r2
+
+
+def _file_hash(data: bytes) -> str:
     h = hashlib.sha256()
-    h.update(path.read_bytes())
+    h.update(data)
     return h.hexdigest()[:16]
 
 
-def _image_dims(path: Path) -> tuple[int | None, int | None]:
+def _image_dims_from_bytes(data: bytes) -> tuple[int | None, int | None]:
     try:
-        with Image.open(path) as img:
+        import io
+        from PIL import Image
+        with Image.open(io.BytesIO(data)) as img:
             return img.size
     except Exception:
         return None, None
 
 
+def r2_bucket_path(filename: str) -> str:
+    return f"{R2_BRAND_PREFIX}{filename}"
+
+
 def ingest_path(source: Path, *, force: bool = False) -> db.BrandAsset | None:
-    """Ingest one image: copy to bucket dir, extract metadata, save to DB."""
+    """Ingest one image: copy to R2 (or local), extract metadata, save to DB."""
     source = Path(source)
     if not source.exists():
         raise FileNotFoundError(source)
@@ -40,20 +65,32 @@ def ingest_path(source: Path, *, force: bool = False) -> db.BrandAsset | None:
         log.warning(f"Skipping unsupported type: {source}")
         return None
 
-    settings.bucket_dir.mkdir(parents=True, exist_ok=True)
-    dest = settings.bucket_dir / source.name
-    if source.resolve() != dest.resolve():
-        shutil.copy2(source, dest)
+    raw_bytes = source.read_bytes()
+    file_hash = _file_hash(raw_bytes)
+    filename = source.name
 
-    file_hash = _file_hash(dest)
+    # Check for existing by hash
     with db.Session() as s:
         existing = s.query(db.BrandAsset).filter_by(file_hash=file_hash).first()
         if existing and not force:
             log.info(f"Already ingested: {existing.filename} (#{existing.id})")
             return existing
 
-    w, h = _image_dims(dest)
-    meta = llm.describe_brand_image(dest)
+    r2 = _get_r2()
+    if r2:
+        key = r2_bucket_path(filename)
+        public_url = r2.upload(key, raw_bytes)
+        dest_path = str(public_url)
+        log.info(f"Uploaded to R2: {public_url}")
+    else:
+        settings.bucket_dir.mkdir(parents=True, exist_ok=True)
+        dest = settings.bucket_dir / filename
+        if source.resolve() != dest.resolve():
+            shutil.copy2(source, dest)
+        dest_path = str(dest.resolve())
+
+    w, h = _image_dims_from_bytes(raw_bytes)
+    meta = llm.describe_brand_image(source)
 
     with db.Session() as s:
         if existing and force:

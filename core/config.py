@@ -102,6 +102,18 @@ class Settings(BaseSettings):
     # Brand bucket — vision model for fast image extraction (Groq)
     vision_model: str = "llama-3.2-11b-vision-preview"
 
+    # Cloudflare R2 — cloud storage for brand assets and generated media
+    r2_account_id: str = ""
+    r2_access_key: str = ""
+    r2_secret_key: str = ""
+    r2_bucket_name: str = "social-automation"
+    r2_public_url: str = ""  # e.g. https://pub-xxxxx.r2.dev
+    r2_region: str = "auto"
+
+    # OpenRouter — vision and LLM API (alternative to Groq for vision)
+    openrouter_api_key: str = ""
+    openrouter_vision_model: str = "openai/gpt-4o"  # fallback: anthropic/claude-3.5-sonnet
+
     def ensure_dirs(self) -> None:
         for d in (
             self.data_dir, self.assets_dir, self.logs_dir,

@@ -125,7 +125,19 @@ def _image_data_url(path: Path) -> str:
 
 @retry(stop=stop_after_attempt(2), wait=wait_exponential(min=2, max=10))
 def describe_brand_image(path: Path) -> dict[str, Any]:
-    """Fast vision extraction for brand bucket images."""
+    """Fast vision extraction for brand bucket images.
+
+    Uses OpenRouter if configured (stronger vision models), falls back to Groq.
+    """
+    if settings.openrouter_api_key:
+        try:
+            from integrations.openrouter import OpenRouterClient
+            orc = OpenRouterClient()
+            prompt = prompts.image_describe_messages()
+            return orc.describe_image(path, prompt=prompt)
+        except Exception as e:
+            log.warning(f"OpenRouter vision failed, falling back to Groq: {e}")
+
     prompt = prompts.image_describe_messages()
     messages = [
         {

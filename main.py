@@ -350,6 +350,84 @@ def agent_status():
 
 app.add_typer(agent_app, name="agent")
 
+# ── R2 subcommand group ─────────────────────────────────────────────
+
+r2_app = typer.Typer(help="Cloudflare R2 object storage — upload, list, delete, sync")
+
+
+@r2_app.command("upload")
+def r2_upload(
+    key: str = typer.Argument(..., help="R2 object key (e.g. brand/logo.png)"),
+    path: str = typer.Argument(..., help="Local file path"),
+    public: bool = typer.Option(True, help="Set public-read ACL"),
+):
+    """Upload a file to Cloudflare R2."""
+    from integrations.cloudflare.r2 import R2Client, R2Error
+    try:
+        r2 = R2Client()
+        url = r2.upload(key, Path(path), make_public=public)
+        console.print(f"✓ Uploaded → {url}", style="green")
+    except R2Error as e:
+        console.print(f"✗ {e}", style="red")
+        raise typer.Exit(1)
+
+
+@r2_app.command("list")
+def r2_list(
+    prefix: str = typer.Argument("", help="Prefix filter (e.g. brand/)"),
+):
+    """List objects in R2 under an optional prefix."""
+    from integrations.cloudflare.r2 import R2Client, R2Error
+    try:
+        r2 = R2Client()
+        objects = r2.list(prefix=prefix)
+    except R2Error as e:
+        console.print(f"✗ {e}", style="red")
+        raise typer.Exit(1)
+    if not objects:
+        console.print("No objects found.", style="yellow")
+        return
+    t = Table(title=f"R2 objects — prefix '{prefix}'")
+    t.add_column("Key", style="cyan")
+    t.add_column("Size", style="white")
+    t.add_column("Modified", style="dim")
+    for o in objects:
+        size = f"{o['size'] // 1024} KB" if o["size"] >= 1024 else f"{o['size']} B"
+        t.add_row(o["key"], size, o["modified"][:19])
+    console.print(t)
+
+
+@r2_app.command("delete")
+def r2_delete(key: str = typer.Argument(..., help="R2 object key to delete")):
+    """Delete an object from Cloudflare R2."""
+    from integrations.cloudflare.r2 import R2Client, R2Error
+    try:
+        r2 = R2Client()
+        r2.delete(key)
+        console.print(f"✓ Deleted r2://{key}", style="green")
+    except R2Error as e:
+        console.print(f"✗ {e}", style="red")
+        raise typer.Exit(1)
+
+
+@r2_app.command("sync")
+def r2_sync(
+    prefix: str = typer.Argument(..., help="R2 prefix (e.g. generated/images/)"),
+    local_dir: str = typer.Argument(..., help="Local directory to upload"),
+):
+    """Upload all files from a local directory to R2."""
+    from integrations.cloudflare.r2 import R2Client, R2Error
+    try:
+        r2 = R2Client()
+        count = r2.sync_directory(Path(local_dir), prefix)
+        console.print(f"✓ Synced {count} files to r2://{prefix}", style="green")
+    except R2Error as e:
+        console.print(f"✗ {e}", style="red")
+        raise typer.Exit(1)
+
+
+app.add_typer(r2_app, name="r2")
+
 
 # ── Quick generation command ─────────────────────────────────────────
 
