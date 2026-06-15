@@ -34,8 +34,8 @@ def init():
 # Typer converts underscores to hyphens for command names
 @app.command("generate-month")
 def generate_month_cmd(
-    year: int = typer.Option(None),
-    month: int = typer.Option(None),
+    year: Optional[int] = typer.Option(None),
+    month: Optional[int] = typer.Option(None),
     from_plan: bool = typer.Option(False, "--from-plan", help="Use team-approved ideas only"),
 ):
     """Plan and generate a month of content (default: next month)."""
@@ -51,16 +51,14 @@ plan_app = typer.Typer(help="Monthly plan — propose ideas, vote, then generate
 
 @bucket_app.command("ingest")
 def bucket_ingest(
-    path: Optional[Path] = typer.Argument(
-        default=None, help="File or folder (default: brand/bucket/)"
-    ),
     force: bool = typer.Option(False, help="Re-extract even if already ingested"),
+    path: Optional[str] = typer.Option(None, "--path", "-p", help="File or folder"),
 ):
     """Extract image metadata from brand bucket (vision)."""
     from core import brand_bucket
     logging.basicConfig(level=logging.INFO,
                         format="%(asctime)s [%(levelname)s] %(message)s")
-    p = path or settings.bucket_dir
+    p = Path(path) if path else settings.bucket_dir
     if p.is_file():
         assets = [brand_bucket.ingest_path(p, force=force)]
     else:
@@ -80,7 +78,7 @@ def bucket_list(limit: int = 20):
     t.add_column("ID", style="cyan")
     t.add_column("File", style="white")
     t.add_column("Tags", style="dim")
-    t.add_column("Description", style="white", max_width=50)
+    t.add_column("Description", style="white", overflow="fold")
     for a in assets:
         t.add_row(
             str(a.id), a.filename, a.tags or "",
@@ -113,9 +111,9 @@ def bucket_note(asset_id: int, text: str):
 
 @plan_app.command("propose")
 def plan_propose(
-    year: int = typer.Option(None),
-    month: int = typer.Option(None),
-    count: int = typer.Option(None, help="Number of ideas (default: POSTS_PER_MONTH)"),
+    year: Optional[int] = typer.Option(None),
+    month: Optional[int] = typer.Option(None),
+    count: Optional[int] = typer.Option(None, help="Number of ideas (default: POSTS_PER_MONTH)"),
 ):
     """Propose monthly post ideas using brand context + bucket (for team vote)."""
     from core import planning
@@ -130,9 +128,9 @@ def plan_propose(
 
 @plan_app.command("list")
 def plan_list(
-    status: str = typer.Option(None, help="Filter: proposed, approved, rejected"),
-    year: int = typer.Option(None),
-    month: int = typer.Option(None),
+    status: Optional[str] = typer.Option(None, help="Filter: proposed, approved, rejected"),
+    year: Optional[int] = typer.Option(None),
+    month: Optional[int] = typer.Option(None),
 ):
     """List post ideas for the monthly plan."""
     from core import planning
@@ -146,8 +144,8 @@ def plan_list(
     t.add_column("Day", style="dim")
     t.add_column("Status", style="green")
     t.add_column("Category", style="white")
-    t.add_column("Title", style="white", max_width=40)
-    t.add_column("Angle", style="dim", max_width=50)
+    t.add_column("Title", style="white", overflow="fold")
+    t.add_column("Angle", style="dim", overflow="fold")
     for i in ideas:
         t.add_row(
             str(i.id), str(i.day_of_month or "-"), i.status,
@@ -178,7 +176,10 @@ def plan_vote(
 
 
 @plan_app.command("finalize")
-def plan_finalize(year: int = typer.Option(None), month: int = typer.Option(None)):
+def plan_finalize(
+    year: Optional[int] = typer.Option(None),
+    month: Optional[int] = typer.Option(None),
+):
     """Lock the plan after enough ideas are approved."""
     from core import planning
     try:

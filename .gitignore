@@ -2,7 +2,14 @@
 .env
 *.session.json
 data/*_session.json
+.DS_Store
+.vscode
 
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
 # Generated assets
 assets/*.png
 assets/*.jpg

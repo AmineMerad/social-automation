@@ -36,6 +36,25 @@ python main.py preview 1
 python main.py run
 ```
 
+### Monthly plan with team vote (recommended)
+
+```bash
+# 1. Edit brand/guidelines.md + drop reference images in brand/bucket/
+python main.py bucket ingest          # vision extracts colors, tags, use cases
+python main.py bucket list
+python main.py bucket note 1 "Hero shot for Q3 campaign"
+
+# 2. Agent proposes ideas → team votes
+python main.py plan propose
+python main.py plan list
+python main.py plan vote 3 approve
+python main.py plan vote 7 reject --note "too similar to last month"
+python main.py plan finalize          # needs 15 approved ideas
+
+# 3. Generate captions + media only from approved ideas
+python main.py generate-month --from-plan
+```
+
 ---
 
 ## Deploy on VPS (Docker)
