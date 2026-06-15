@@ -8,13 +8,14 @@ It also spins up a comment-polling job that runs every 15 minutes.
 from __future__ import annotations
 
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 
 from apscheduler.schedulers.blocking import BlockingScheduler
 from apscheduler.triggers.interval import IntervalTrigger
 
-from core import db, reply_agent
+from core import db
 from core.config import settings
+from agents.engagement_agent import process_post_comments
 
 log = logging.getLogger(__name__)
 
@@ -44,7 +45,7 @@ def _build_publishers() -> dict:
 
 def _publish_due_posts():
     """Find all posts whose scheduled_for is in the past and not yet published."""
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
     with db.Session() as s:
         due = s.query(db.Post).filter(
             db.Post.scheduled_for <= now,
@@ -119,7 +120,7 @@ def _poll_comments():
             if not url:
                 continue
             try:
-                reply_agent.process_post_comments(p, publisher, platform_name, url)
+                process_post_comments(p, publisher, platform_name, url)
             except Exception as e:
                 log.exception(f"Comment poll failed for {p.id}/{platform_name}: {e}")
 

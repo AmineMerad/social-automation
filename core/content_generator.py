@@ -5,7 +5,7 @@ This is what the monthly cron calls."""
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from core import db, image_gen, llm, planning
@@ -74,7 +74,7 @@ def generate_month(
     if from_plan:
         return generate_month_from_plan(year, month)
 
-    today = datetime.utcnow()
+    today = datetime.now(timezone.utc)
     if year is None or month is None:
         if today.month == 12:
             year, month = today.year + 1, 1
@@ -106,7 +106,7 @@ def generate_month_from_plan(
     month: int | None = None,
 ) -> list[db.Post]:
     """Generate posts only from approved ideas in the content plan."""
-    today = datetime.utcnow()
+    today = datetime.now(timezone.utc)
     if year is None or month is None:
         if today.month == 12:
             year, month = today.year + 1, 1

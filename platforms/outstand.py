@@ -9,7 +9,7 @@ import logging
 from datetime import datetime, timezone
 
 from core.config import settings
-from core.db import Post
+from core.db import Post, PostPlatform
 from core.outstand_client import OutstandClient, OutstandError
 from platforms.base import BasePublisher, Comment
 
@@ -120,6 +120,27 @@ class OutstandPublisher(BasePublisher):
 
         outstand_id = result.get("id")
         url = self._extract_platform_url(result)
+
+        # Write PostPlatform record for extensibility
+        try:
+            from core import db as db_module
+            with db_module.Session() as s:
+                existing = s.query(PostPlatform).filter_by(
+                    post_id=post.id, platform=self.platform,
+                ).first()
+                if not existing:
+                    pr = PostPlatform(
+                        post_id=post.id,
+                        platform=self.platform,
+                        text=self._caption_for(post),
+                        posted=True,
+                        post_url=url,
+                    )
+                    s.add(pr)
+                    s.commit()
+        except Exception as e:
+            self.log.warning(f"PostPlatform write failed (non-fatal): {e}")
+
         self.log.info(f"✓ Outstand post {outstand_id} for {self.platform}: {url or 'pending'}")
         return url or f"outstand://post/{outstand_id}"
 

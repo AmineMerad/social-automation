@@ -4,7 +4,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import shutil
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from PIL import Image
@@ -71,7 +71,7 @@ def ingest_path(source: Path, *, force: bool = False) -> db.BrandAsset | None:
         asset.visual_style = meta.get("visual_style", "")
         asset.width = w
         asset.height = h
-        asset.extracted_at = datetime.utcnow()
+        asset.extracted_at = datetime.now(timezone.utc)
         s.commit()
         s.refresh(asset)
         log.info(f"✓ Ingested bucket asset #{asset.id}: {asset.filename}")
