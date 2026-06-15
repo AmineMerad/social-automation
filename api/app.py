@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -13,10 +14,19 @@ from api.stats import router as stats_router
 log = logging.getLogger(__name__)
 
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    from core import db
+    db.init_db()
+    log.info("Database initialized")
+    yield
+
+
 def create_app() -> FastAPI:
     app = FastAPI(
         title="Social Automation API",
         version="0.1.0",
+        lifespan=lifespan,
         docs_url="/docs",
         redoc_url="/redoc",
     )
