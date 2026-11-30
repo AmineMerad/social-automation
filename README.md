@@ -1,4 +1,4 @@
-# wasat Social Automation
+# Social Automation
 
 AI-powered social media pipeline. Generates a month of on-brand posts
 (15/month), publishes them across **Instagram, X, LinkedIn, TikTok**,
