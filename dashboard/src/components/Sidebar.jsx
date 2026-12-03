@@ -2,31 +2,34 @@ import { NavLink } from 'react-router-dom';
 
 const NAV = [
   {
-    to: '/', label: 'Dashboard',
-    icon: (a) => (
+    to: '/leads', label: 'Leads',
+    icon: () => (
       <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-        <rect x="3" y="3" width="7" height="7" rx="1" />
-        <rect x="14" y="3" width="7" height="7" rx="1" />
-        <rect x="3" y="14" width="7" height="7" rx="1" />
-        <rect x="14" y="14" width="7" height="7" rx="1" />
+        <circle cx="11" cy="11" r="8" /><path d="m21 21-4.35-4.35" />
+        <path d="M8 12l2.5 2.5L15 9" />
       </svg>
     ),
   },
   {
-    to: '/posts', label: 'Posts',
-    icon: (a) => (
+    to: '/review', label: 'Email review',
+    icon: () => (
       <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
         <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-        <polyline points="14 2 14 8 20 8" />
-        <line x1="16" y1="13" x2="8" y2="13" />
-        <line x1="16" y1="17" x2="8" y2="17" />
-        <polyline points="10 9 9 9 8 9" />
+        <polyline points="14 2 14 8 20 8" /><line x1="16" y1="13" x2="8" y2="13" /><line x1="16" y1="17" x2="8" y2="17" />
       </svg>
     ),
   },
   {
-    to: '/plans', label: 'Plans',
-    icon: (a) => (
+    to: '/conversations', label: 'Inbox',
+    icon: () => (
+      <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+      </svg>
+    ),
+  },
+  {
+    to: '/calls', label: 'Calls',
+    icon: () => (
       <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
         <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
         <line x1="16" y1="2" x2="16" y2="6" />
@@ -36,28 +39,23 @@ const NAV = [
     ),
   },
   {
-    to: '/assets', label: 'Assets',
-    icon: (a) => (
+    to: '/', label: 'Dashboard',
+    icon: () => (
       <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-        <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-        <circle cx="8.5" cy="8.5" r="1.5" />
-        <polyline points="21 15 16 10 5 21" />
+        <rect x="3" y="3" width="7" height="7" rx="1" />
+        <rect x="14" y="3" width="7" height="7" rx="1" />
+        <rect x="3" y="14" width="7" height="7" rx="1" />
+        <rect x="14" y="14" width="7" height="7" rx="1" />
       </svg>
     ),
   },
-  {
-    to: '/platforms', label: 'Platforms',
-    icon: (a) => (
-      <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-        <circle cx="12" cy="12" r="10" />
-        <circle cx="12" cy="12" r="4" />
-        <line x1="12" y1="2" x2="12" y2="6" />
-        <line x1="12" y1="18" x2="12" y2="22" />
-        <line x1="2" y1="12" x2="6" y2="12" />
-        <line x1="18" y1="12" x2="22" y2="12" />
-      </svg>
-    ),
-  },
+];
+
+const LEGACY_NAV = [
+  { to: '/posts', label: 'Posts' },
+  { to: '/plans', label: 'Plans' },
+  { to: '/assets', label: 'Assets' },
+  { to: '/platforms', label: 'Platforms' },
 ];
 
 export default function Sidebar() {
@@ -65,7 +63,7 @@ export default function Sidebar() {
     <aside className="fixed left-0 top-0 bottom-0 w-[220px] bg-surface border-r border-border flex flex-col z-10">
       <div className="h-14 flex items-center gap-3 px-5 border-b border-border">
         <span className="w-2 h-2 rounded-full bg-accent shadow-[0_0_6px_rgba(220,38,38,0.6)]" />
-        <span className="text-accent text-lg font-bold tracking-tight">VibeMarket</span>
+        <span className="text-accent text-lg font-bold tracking-tight">Ledgerwise</span>
       </div>
 
       <nav className="flex-1 py-4 px-2.5 space-y-0.5">
@@ -90,11 +88,28 @@ export default function Sidebar() {
             )}
           </NavLink>
         ))}
+
+        <div className="px-3 pt-5 pb-1 text-[10px] text-text-muted uppercase tracking-widest font-medium">Social · legacy</div>
+        {LEGACY_NAV.map(({ to, label }) => (
+          <NavLink
+            key={to}
+            to={to}
+            className={({ isActive }) =>
+              `flex items-center px-3 py-2 rounded-lg text-sm transition-all duration-150 ${
+                isActive
+                  ? 'bg-surface-2 text-text font-medium'
+                  : 'text-text-muted hover:text-text-dim hover:bg-surface-2'
+              }`
+            }
+          >
+            {label}
+          </NavLink>
+        ))}
       </nav>
 
       <div className="px-5 py-4 border-t border-border">
-        <div className="text-[10px] text-text-muted uppercase tracking-widest font-medium">v0.1.0</div>
-        <div className="text-[10px] text-text-muted mt-0.5">API · localhost:8000</div>
+        <div className="text-[10px] text-text-muted uppercase tracking-widest font-medium">AI sales agent</div>
+        <div className="text-[10px] text-text-muted mt-0.5">API · :8000</div>
       </div>
     </aside>
   );

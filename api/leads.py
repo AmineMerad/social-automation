@@ -1,0 +1,150 @@
+"""Leads API — list, detail (facts + reasons + sources), pipeline actions."""
+from __future__ import annotations
+
+import json
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+
+from api.auth import verify_token
+from core import db, research, qualify, outreach
+
+router = APIRouter(prefix="/leads", tags=["leads"], dependencies=[Depends(verify_token)])
+
+
+def _lead_detail(lead: db.Lead) -> dict:
+    return {
+        "id": lead.id,
+        "name": lead.name,
+        "domain": lead.domain,
+        "website_url": lead.website_url,
+        "contact_name": lead.contact_name,
+        "contact_title": lead.contact_title,
+        "contact_email": lead.contact_email,
+        "contact_email_status": lead.contact_email_status,
+        "fit_score": lead.fit_score,
+        "score_rationale": lead.score_rationale,
+        "status": lead.status,
+        "disqualification_note": lead.disqualification_note,
+        "source_of_truth": lead.source_of_truth,
+        "created_at": str(lead.created_at),
+        "updated_at": str(lead.updated_at),
+        "facts": json.loads(lead.facts_json or "[]"),
+        "signals": json.loads(lead.signals_json or "[]"),
+        "fit_reasons": json.loads(lead.fit_reasons_json or "[]"),
+    }
+
+
+@router.get("")
+def list_leads(status: str | None = None, min_score: int | None = None):
+    with db.Session() as s:
+        q = s.query(db.Lead)
+        if status:
+            q = q.filter(db.Lead.status == status)
+        if min_score is not None:
+            q = q.filter(db.Lead.fit_score >= min_score)
+        leads = q.order_by(db.Lead.fit_score.desc().nullslast(), db.Lead.created_at.desc()).all()
+        return {"data": [_lead_detail(l) for l in leads]}
+
+
+@router.get("/{lead_id}")
+def get_lead(lead_id: int):
+    with db.Session() as s:
+        lead = s.get(db.Lead, lead_id)
+        if not lead:
+            raise HTTPException(404, "lead not found")
+        detail = _lead_detail(lead)
+        drafts = (
+            s.query(db.EmailDraft).filter(db.EmailDraft.lead_id == lead_id)
+            .order_by(db.EmailDraft.created_at.desc()).all()
+        )
+        detail["drafts"] = [{
+            "id": d.id, "subject": d.subject, "body": d.body,
+            "grounding": json.loads(d.grounding_json or "[]"),
+            "rule_check": json.loads(d.rule_check_json or "{}"),
+            "status": d.status, "approved_by": d.approved_by,
+            "human_note": d.human_note, "created_at": str(d.created_at),
+        } for d in drafts]
+        return detail
+
+
+class LeadPatchRequest(BaseModel):
+    contact_email: str | None = None
+    contact_name: str | None = None
+    contact_title: str | None = None
+
+
+@router.patch("/{lead_id}")
+def patch_lead(lead_id: int, req: LeadPatchRequest):
+    with db.Session() as s:
+        lead = s.get(db.Lead, lead_id)
+        if not lead:
+            raise HTTPException(404, "lead not found")
+        if req.contact_email is not None:
+            lead.contact_email = req.contact_email.strip().lower() or None
+            lead.contact_email_status = "found" if req.contact_email.strip() else "not_found"
+        if req.contact_name is not None:
+            lead.contact_name = req.contact_name
+        if req.contact_title is not None:
+            lead.contact_title = req.contact_title
+        s.commit()
+        return {"data": {"ok": True}}
+
+
+class RunDiscoveryRequest(BaseModel):
+    target: int = 30
+
+
+@router.post("/discover")
+def run_discovery(req: RunDiscoveryRequest):
+    """Discover + research new companies (Firecrawl). Long-running."""
+    try:
+        leads = research.run_discovery_pipeline(req.target)
+        return {"data": [{"id": l.id, "name": l.name, "domain": l.domain} for l in leads]}
+    except research.firecrawl.FirecrawlError as e:
+        raise HTTPException(502, str(e))
+
+
+@router.post("/{lead_id}/qualify")
+def qualify_lead(lead_id: int):
+    lead = qualify.qualify_lead(lead_id)
+    if not lead:
+        raise HTTPException(404, "lead not found")
+    return {"data": _lead_detail(lead)}
+
+
+@router.post("/{lead_id}/draft")
+def draft_email(lead_id: int):
+    draft = outreach.draft_first_email(lead_id)
+    if not draft:
+        raise HTTPException(400, "could not draft email (lead missing or empty generation)")
+    return {"data": {"id": draft.id, "subject": draft.subject, "body": draft.body,
+                     "rule_check": json.loads(draft.rule_check_json or "{}"),
+                     "grounding": json.loads(draft.grounding_json or "[]")}}
+
+
+@router.post("/qualify-all")
+def qualify_all():
+    with db.Session() as s:
+        leads = s.query(db.Lead).filter(db.Lead.status == "researched").all()
+        ids = [l.id for l in leads]
+    results = []
+    for lead_id in ids:
+        lead = qualify.qualify_lead(lead_id)
+        results.append({"id": lead_id, "status": lead.status, "score": lead.fit_score})
+    return {"data": results}
+
+
+@router.post("/draft-all")
+def draft_all(min_score: int = 40):
+    """Draft first emails for every qualified lead without a draft yet."""
+    with db.Session() as s:
+        qualified = s.query(db.Lead).filter(
+            db.Lead.status == "qualified", db.Lead.fit_score >= min_score
+        ).all()
+        ids = [l.id for l in qualified]
+    results = []
+    for lead_id in ids:
+        draft = outreach.draft_first_email(lead_id)
+        results.append({"lead_id": lead_id, "draft_id": draft.id if draft else None})
+    return {"data": results}
