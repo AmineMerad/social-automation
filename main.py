@@ -352,6 +352,12 @@ def agent_status():
 
 app.add_typer(agent_app, name="agent")
 
+# Ledgerwise lead platform
+from core.leads_cli import leads_app, reply_app, calls_app  # noqa: E402
+app.add_typer(leads_app, name="leads")
+app.add_typer(reply_app, name="reply")
+app.add_typer(calls_app, name="calls")
+
 # ── R2 subcommand group ─────────────────────────────────────────────
 
 r2_app = typer.Typer(help="Cloudflare R2 object storage — upload, list, delete, sync")

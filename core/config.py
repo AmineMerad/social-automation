@@ -89,6 +89,27 @@ class Settings(BaseSettings):
     # Dashboard API — FastAPI server for frontend
     dashboard_api_key: str = ""
 
+    # Ledgerwise case — AI lead platform
+    # Research (Firecrawl search + scrape; free tier)
+    firecrawl_api_key: str = ""
+    firecrawl_base_url: str = "https://api.firecrawl.dev/v1"
+    # Outbound email (Resend)
+    resend_api_key: str = ""
+    # e.g. "Ledgerwise <amine@updates.ledgerwise.example>" — verified sending domain
+    resend_from: str = ""
+    # Webhook: replies routed to our inbound endpoint, then forwarded here
+    reply_inbox_webhook_secret: str = ""
+    # Booking (Cal.com API v2, free tier)
+    calcom_api_key: str = ""
+    calcom_base_url: str = "https://api.cal.com/v2"
+    calcom_event_type_id: int = 0
+    calcom_timezone: str = "America/New_York"
+    calcom_username: str = ""
+    # Agent behaviour
+    leadgen_auto_send_replies: bool = True
+    leadgen_confidence_threshold: float = 0.75
+    leadgen_target_company_count: int = 40
+
     # OpenRouter — vision and LLM API (alternative to Groq for vision and text)
     openrouter_api_key: str = ""
     openrouter_vision_model: str = "openai/gpt-4o"  # fallback: anthropic/claude-3.5-sonnet

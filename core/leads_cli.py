@@ -1,0 +1,112 @@
+"""Leads CLI — the Ledgerwise pipeline from the terminal.
+
+  leads discover [--target N]   search + research real companies (Firecrawl)
+  leads list                    show leads with scores
+  leads qualify [--all]         score researched leads
+  leads draft [--all]           draft first emails for qualified leads
+  reply simulate                feed a fake inbound reply through the agent
+  calls slots                   show the real Cal.com slots we can offer
+"""
+from __future__ import annotations
+
+import json
+from datetime import datetime
+
+import typer
+from rich.console import Console
+from rich.table import Table
+
+from core import db, research, qualify, outreach, rules
+
+leads_app = typer.Typer(help="Lead platform — research, qualify, draft")
+console = Console()
+
+
+@leads_app.command("discover")
+def discover(
+    target: int = typer.Option(30, help="How many companies to research"),
+):
+    """Search the web and research real companies into sourced facts."""
+    leads = research.run_discovery_pipeline(target)
+    table = Table(title=f"Researched {len(leads)} companies")
+    table.add_column("id")
+    table.add_column("name")
+    table.add_column("domain")
+    table.add_column("facts")
+    for l in leads:
+        table.add_row(str(l.id), l.name, l.domain, str(len(json.loads(l.facts_json))))
+    console.print(table)
+
+
+@leads_app.command("list")
+def list_leads():
+    with db.Session() as s:
+        leads = s.query(db.Lead).order_by(db.Lead.fit_score.desc().nullslast()).all()
+    table = Table(title=f"{len(leads)} leads")
+    table.add_column("id")
+    table.add_column("name")
+    table.add_column("score", justify="right")
+    table.add_column("status")
+    for l in leads:
+        table.add_row(str(l.id), l.name, str(l.fit_score or "—"), l.status)
+    console.print(table)
+
+
+@leads_app.command("qualify")
+def qualify_cmd(all_leads: bool = typer.Option(False, "--all")):
+    if all_leads:
+        with db.Session() as s:
+            ids = [l.id for l in s.query(db.Lead).filter(db.Lead.status == "researched").all()]
+        for i in ids:
+            qualify.qualify_lead(i)
+        console.print(f"✓ scored {len(ids)} leads", style="green")
+    else:
+        with db.Session() as s:
+            ids = [l.id for l in s.query(db.Lead).filter(db.Lead.status == "researched").all()]
+        for i in ids:
+            lead = qualify.qualify_lead(i)
+            console.print(f"{lead.name}: {lead.fit_score}/100 → {lead.status}")
+
+
+@leads_app.command("draft")
+def draft_cmd(all_leads: bool = typer.Option(False, "--all"), min_score: int = 40):
+    if all_leads:
+        with db.Session() as s:
+            ids = [l.id for l in s.query(db.Lead).filter(
+                db.Lead.status == "qualified", db.Lead.fit_score >= min_score).all()]
+        for i in ids:
+            outreach.draft_first_email(i)
+        console.print(f"✓ drafted {len(ids)} emails — review in dashboard", style="green")
+    else:
+        with db.Session() as s:
+            ids = [l.id for l in s.query(db.Lead).filter(db.Lead.status == "qualified").all()]
+        console.print(f"Qualified leads without drafts: {ids}. Use --all.")
+
+
+reply_app = typer.Typer(help="Reply agent")
+app_message = None
+
+
+@reply_app.command("simulate")
+def simulate(
+    from_email: str = typer.Argument(..., help="Prospect email (must match a lead)"),
+    body: str = typer.Argument(..., help="The reply text"),
+    subject: str = typer.Argument("Re: Ledgerwise", help="Subject"),
+):
+    """Feed an inbound reply through the full agent (rules, classify, act)."""
+    from agents import reply_agent
+    result = reply_agent.handle_inbound_email(from_email, subject, body)
+    console.print_json(json.dumps(result, default=str))
+
+
+calls_app = typer.Typer(help="Cal.com booking")
+
+
+@calls_app.command("slots")
+def slots():
+    from integrations import calcom
+    try:
+        for s in calcom.available_slots(max_slots=12):
+            console.print(f"  {s['start']}  ({s['end']})")
+    except calcom.CalcomError as e:
+        console.print(f"✗ {e}", style="red")
