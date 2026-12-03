@@ -1,150 +1,114 @@
-# Social Automation
+# Ledgerwise — AI Lead Platform
 
-AI-powered social media pipeline. Generates a month of on-brand posts
-(15/month), publishes them across **Instagram, X, LinkedIn, TikTok**,
-and replies to comments with the same brand voice.
+AI platform for Ledgerwise (a US bookkeeping firm for e-commerce brands) that
+researches real companies, qualifies them with sources, drafts personal first
+emails, answers replies, and books calls — with the sales team in control of
+everything.
 
-> Stack: Groq (text) + Higgsfield (images & video) + Outstand (publishing API).
+Built on top of the social-automation codebase (reuses its LLM layer, SQLite
+stack, agent pattern, FastAPI + React dashboard and Docker deploy).
 
----
+## The pipeline
+
+```
+1. RESEARCH   Firecrawl search over ICP signals (funding, finance hiring,
+              channel growth) → candidates extracted → their sites scraped.
+              Every fact stored carries its source URL + verbatim quote.
+
+2. QUALIFY    Score 0-100. Every reason cites a research fact (source + quote).
+              Unsourced reasons are dropped in code.
+
+3. WRITE      First email drafted from research facts only. Each factual
+              claim is mapped back to a fact id (grounding list).
+
+4. REVIEW     Nothing sends without a human: approve as-is, edit, or reject.
+              Edits are re-grounded against the stored facts.
+
+5. REPLY      Prospects reply (Resend inbound webhook). Rule engine first:
+              "stop/unsubscribe" → blocklisted forever, thread closed.
+              Then the agent classifies (booking intent / booking confirmed /
+              question / objection / bot question / not interested), answers
+              grounded in the Ledgerwise context, offers real Cal.com slots,
+              and books verified slots. Low confidence, ambiguity, pricing
+              questions it can't answer, anything unusual → handed to a human.
+
+6. BOOK       Cal.com API: real open slots, real bookings, visible in the
+              dashboard with the booking link.
+```
+
+## The five client rules, enforced in code (`core/rules.py`)
+
+| Rule | Enforcement |
+|---|---|
+| Never quote a price | Regex gate on every outbound draft + every agent reply; failing send is refused and flagged |
+| Never claim what isn't true | Facts stored only with source; drafts must map claims→facts; human edits are re-grounded |
+| Stop → never contact again | `blocklist` table checked before every send and reply; "remove me" detection catches variants |
+| Honest about being a bot | `bot_question` classification gets an honest auto-reply; never denied |
+| Unsure → human | Confidence threshold + explicit `unsure` flag; thread flagged `needs_human`, agent stands down |
+
+## Stack
+
+- **Text LLM:** Groq (llama-3.3-70b) — free tier
+- **Research:** Firecrawl search + scrape — free tier, gives source URLs
+- **Email:** Resend (send + inbound webhook)
+- **Booking:** Cal.com API v2 (free)
+- **Backend:** FastAPI + SQLAlchemy/SQLite
+- **Dashboard:** React + Vite (dark UI, non-technical friendly)
+- **Deploy:** Docker / Railway
 
 ## Quick start
 
 ```bash
-# 1. install
-cd social-automation
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
+cp .env.example .env          # fill in the keys (see below)
 
-# 2. configure
-cp .env.example .env
-# fill in GROQ_API_KEY, HIGGSFIELD_API_KEY/SECRET, OUTSTAND_API_KEY, brand voice
+./.venv/bin/python -m core.db                       # init database
+./.venv/bin/python -m core.demo_seed                # optional: demo data for the UI
+./.venv/bin/uvicorn api.app:app --port 8000         # API + dashboard
 
-# 3. connect social accounts in Outstand dashboard, then verify:
-python main.py outstand-accounts
-
-# 4. initialise the database
-python main.py init
-
-# 5. plan + generate this month's posts (Groq captions + Higgsfield media)
-python main.py generate-month
-
-# 6. preview one
-python main.py preview 1
-
-# 7. start the long-running scheduler (publishes via Outstand API)
-python main.py run
+cd dashboard && npm install && npm run dev          # dev UI on :5173
 ```
 
-### Monthly plan with team vote (recommended)
+### Keys (.env)
 
-```bash
-# 1. Edit brand/guidelines.md + drop reference images in brand/bucket/
-python main.py bucket ingest          # vision extracts colors, tags, use cases
-python main.py bucket list
-python main.py bucket note 1 "Hero shot for Q3 campaign"
-
-# 2. Agent proposes ideas → team votes
-python main.py plan propose
-python main.py plan list
-python main.py plan vote 3 approve
-python main.py plan vote 7 reject --note "too similar to last month"
-python main.py plan finalize          # needs 15 approved ideas
-
-# 3. Generate captions + media only from approved ideas
-python main.py generate-month --from-plan
-```
-
----
-
-## Deploy on VPS (Docker)
-
-No browser needed — the worker calls Higgsfield + Outstand over HTTPS.
-A 1–2 GB VPS is enough.
-
-**VPS — first time (Ubuntu 22.04/24.04):**
-
-```bash
-git clone <this-repo> /opt/social-automation && cd /opt/social-automation
-cp .env.example .env   # fill in GROQ, HIGGSFIELD, OUTSTAND keys
-chmod +x deploy/bootstrap.sh
-sudo ./deploy/bootstrap.sh
-```
-
-**VPS — day-to-day:**
-
-```bash
-cd /opt/social-automation
-docker compose logs -f
-docker compose run --rm scheduler python main.py generate-month
-docker compose run --rm scheduler python main.py list
-docker compose restart
-```
-
-Persistent state lives in `./data` (SQLite), `./assets` (images/videos),
-and `./logs`. See [plan.md](plan.md) for the full roadmap.
-
----
-
-## Architecture
-
-```
-                 ┌──────────────────────┐
-                 │  core/scheduler.py   │  ← runs every 15 min
-                 └──────────┬───────────┘
-                            │
-       ┌────────────────────┼──────────────────────┐
-       ▼                    ▼                      ▼
-content_generator.py   Outstand API publisher   engagement_agent
-   - topic plan          - upload media          - fetch comments
-   - captions (Groq)       post to 4 platforms   - LLM reply
-   - image/video (HF)    - mark DB row
-       │                    │                      │
-       └────────►  core/db.py (SQLite)  ◄──────────┘
-                       (Post, Comment)
-```
-
-## What lives where
-
-| Path | What |
+| Key | Where |
 |---|---|
-| `core/config.py` | Loads `.env`, central settings |
-| `core/db.py` | SQLite models (`Post`, `Comment`) |
-| `core/llm.py` | Groq wrapper (text generation) |
-| `core/image_gen.py` | Higgsfield (images + TikTok video) |
-| `core/outstand_client.py` | Outstand REST API client |
-| `platforms/outstand.py` | Publish to IG / X / LI / TikTok via Outstand |
-| `platforms/base.py` | Abstract publisher interface |
-| `agents/engagement_agent.py` | AI comment reply loop |
-| `core/prompts.py` | All LLM prompt templates — **edit this to change voice** |
-| `core/content_generator.py` | The "make 15 posts" pipeline |
-| `core/scheduler.py` | APScheduler — runs the publish + comment jobs |
-| `main.py` | Typer CLI |
+| `GROQ_API_KEY` | console.groq.com |
+| `FIRECRAWL_API_KEY` | firecrawl.dev |
+| `RESEND_API_KEY` + `RESEND_FROM` | resend.com (verified sender) |
+| `RESEND_WEBHOOK_SECRET` | Resend → Webhooks → signing secret |
+| `CALCOM_API_KEY` + `CALCOM_EVENT_TYPE_ID` | cal.com → Settings → Developer |
 
----
+### Webhooks (for the reply/booking flow in production)
 
-## Cost
+- Resend "email.received" → `POST /webhooks/resend` (svix signature verified)
+- Cal.com booking events → `POST /webhooks/calcom`
 
-- **Groq free tier** — captions + topic planning
-- **Higgsfield** — pay-per-generation (images ~$0.09, video ~$0.13+)
-- **Outstand** — ~$5/mo + $0.01/post (~$5–6/mo at 15 posts × 4 platforms)
-- **VPS** — ~€3–5/mo (1 GB RAM sufficient)
+## Running the pipeline (CLI)
 
----
+```bash
+python main.py leads discover --target 30   # research 30 real companies
+python main.py leads qualify --all          # score them
+python main.py leads draft --all            # draft first emails
+python main.py reply simulate founder@x.com "yes let's talk"   # test the agent
+python -m evals.run_evals --agent           # run the reply eval set
+```
 
-## Things you WILL need to babysit
+## Evals
 
-1. **Connect accounts in Outstand first.** Run `python main.py outstand-accounts`
-   to verify before generating content.
+- `evals/run_evals.py` — deterministic rule-engine tests (price ban, stop
+  detection, bot question) + a labelled 35-reply test set run through the
+  real agent; accuracy is written to `evals/results.json`.
+- Results are quoted in `HOW_I_WORKED.md`.
 
-2. **Higgsfield video model** — if TikTok video fails, set `HIGGSFIELD_VIDEO_ENABLED=false`
-   to post images only, or update `HIGGSFIELD_VIDEO_MODEL` from the Higgsfield dashboard.
+## Project layout
 
-3. **Don't blast at high frequency.** 1 post / day per platform max.
-   We schedule 15/month (~every 2 days) — fine.
-
-4. **Comment auto-reply is off by default** with Outstand — comment API not wired yet.
-
----
-
-
+```
+core/           config, db, llm, rules, research, qualify, outreach, ledgerwise context
+agents/         reply agent (classification, rules, booking, handoff)
+integrations/   firecrawl, resend, calcom clients
+api/            FastAPI: leads, drafts, threads, calls, webhooks
+dashboard/      React UI (Leads / Email review / Inbox / Calls)
+evals/          rule + agent eval harness
+```
