@@ -100,6 +100,24 @@ def simulate(
 calls_app = typer.Typer(help="Cal.com booking")
 
 
+@calls_app.command("event-types")
+def event_types():
+    """List your Cal.com event types — copy the numeric id into CALCOM_EVENT_TYPE_ID."""
+    from integrations import calcom
+    try:
+        data = calcom._get("/event-types")
+        items = data if isinstance(data, list) else data.get("event-types", [])
+        if not items:
+            console.print("No event types found — create one at app.cal.com/event-types", style="yellow")
+            return
+        for ev in items:
+            title = ev.get("title", "?")
+            dur = ev.get("length", "?")
+            console.print(f"  id={ev.get('id')}  {title} ({dur} min)")
+    except calcom.CalcomError as e:
+        console.print(f"✗ {e}", style="red")
+
+
 @calls_app.command("slots")
 def slots():
     from integrations import calcom

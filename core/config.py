@@ -43,7 +43,6 @@ class Settings(BaseSettings):
     calcom_base_url: str = "https://api.cal.com/v2"
     calcom_event_type_id: int = 0
     calcom_timezone: str = "America/New_York"
-    calcom_username: str = ""
 
     # Agent behaviour
     leadgen_auto_send_replies: bool = True
