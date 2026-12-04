@@ -75,6 +75,8 @@ def resolve_lead_node(state: GTMState) -> dict:
 
 
 def open_thread_node(state: GTMState) -> dict:
+    if not state.get("lead_id"):
+        return {"action": "unknown_sender"}
     inbound = state["inbound"]
     with db.Session() as s:
         lead = s.get(db.Lead, state["lead_id"])
@@ -225,6 +227,10 @@ def route_after_thread(state: GTMState) -> str:
     return "end" if _decided(state) else "classify"
 
 
+def route_after_resolve(state: GTMState) -> str:
+    return "end" if _decided(state) else "open_thread"
+
+
 def route_after_classify(state: GTMState) -> str:
     c = state.get("classification", {})
     category = c.get("category", "other")
@@ -257,7 +263,8 @@ def build_reply_graph():
     g.add_edge(START, "gate")
     g.add_conditional_edges("gate", route_after_gate,
                             {"end": END, "resolve_lead": "resolve_lead"})
-    g.add_edge("resolve_lead", "open_thread")
+    g.add_conditional_edges("resolve_lead", route_after_resolve,
+                            {"end": END, "open_thread": "open_thread"})
     g.add_conditional_edges("open_thread", route_after_thread,
                             {"end": END, "classify": "classify"})
     g.add_conditional_edges(
