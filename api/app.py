@@ -26,7 +26,7 @@ async def lifespan(app: FastAPI):
 
 def create_app() -> FastAPI:
     app = FastAPI(
-        title="Social Automation API",
+        title="Ledgerwise GTM Platform API",
         version="0.1.0",
         lifespan=lifespan,
         docs_url="/docs",

@@ -1,10 +1,8 @@
-# Ledgerwise Case — Plan
+# Ledgerwise GTM Platform — Plan
 
 Unscale case: AI platform for Ledgerwise (US bookkeeping firm) that researches,
-qualifies, writes, replies and books calls — sales team in control.
-
-Built on the social-automation codebase (reuses its architecture: core/llm,
-core/db SQLite, agents/, api/ FastAPI, dashboard/ React+Vite, Docker deploy).
+qualifies, writes, replies and books calls — sales team in control. Chained by
+LangGraph; also runs a content pipeline for Ledgerwise's own social presence.
 
 ## Stack decisions
 

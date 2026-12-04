@@ -3,10 +3,11 @@
 AI platform for Ledgerwise (a US bookkeeping firm for e-commerce brands) that
 researches real companies, qualifies them with sources, drafts personal first
 emails, answers replies, and books calls — with the sales team in control of
-everything.
+everything. Plus a content pipeline: Ledgerwise's own social content,
+proposed by the agent and approved by the team.
 
-Built on top of the social-automation codebase (reuses its LLM layer, SQLite
-stack, agent pattern, FastAPI + React dashboard and Docker deploy).
+The AI capabilities are chained by LangGraph graphs (`orchestration/`);
+traced with LangSmith when enabled.
 
 ## The pipeline
 

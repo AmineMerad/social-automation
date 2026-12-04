@@ -15,7 +15,7 @@ from core.config import settings
 
 log = logging.getLogger(__name__)
 
-DB_PATH = settings.data_dir / "social.db"
+DB_PATH = settings.data_dir / "gtm.db"
 engine = create_engine(f"sqlite:///{DB_PATH}", echo=False, future=True)
 Session = sessionmaker(bind=engine, future=True, expire_on_commit=False)
 Base = declarative_base()
