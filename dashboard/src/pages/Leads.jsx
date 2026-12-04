@@ -33,16 +33,28 @@ export default function Leads() {
   };
   useEffect(load, [status]);
 
-  // live-run state + budget, polled while a run is going
+  // live-run state + budget, polled while a run is going; leads refresh
+  // silently during a live run so new companies appear as they're researched
   useEffect(() => {
     let timer = null;
-    const poll = () => api.runState().then((r) => {
-      setRunState(r.data);
-      timer = setTimeout(poll, r.data.live_run ? 5000 : 20000);
-    }).catch(() => { timer = setTimeout(poll, 30000); });
+    let stop = false;
+    const silentLoad = () => {
+      api.leads({ status: status || undefined })
+        .then((r) => setLeads(r.data))
+        .catch(() => {});
+    };
+    const poll = () => {
+      if (stop) return;
+      api.runState().then((r) => {
+        setRunState(r.data);
+        if (r.data.live_run) silentLoad();
+        else load();
+        timer = setTimeout(poll, r.data.live_run ? 5000 : 20000);
+      }).catch(() => { timer = setTimeout(poll, 30000); });
+    };
     poll();
-    return () => clearTimeout(timer);
-  }, []);
+    return () => { stop = true; clearTimeout(timer); };
+  }, [status]);
 
   useEffect(() => {
     if (!runState?.live_run) load(); // a finished run means fresh leads to show
@@ -179,9 +191,22 @@ export default function Leads() {
           <span className="inline-block w-1.5 h-1.5 rounded-full bg-accent animate-pulse mr-2" /> Loading...
         </div>
       ) : leads.length === 0 ? (
-        <div className="text-center py-24 text-text-dim text-sm">
-          No leads here yet — set a target and hit “Find new leads” to research real companies.
-        </div>
+        runState?.live_run ? (
+          <div className="text-center py-24">
+            <div className="flex items-center justify-center gap-3 text-sm text-text">
+              <span className="relative flex h-2.5 w-2.5">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green opacity-60"></span>
+                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-green"></span>
+              </span>
+              Agent is researching — the first companies appear here as soon as their facts are in
+            </div>
+            <div className="text-text-muted text-[12px] mt-2">Typically a few minutes per batch (search → crawl → fact extraction)</div>
+          </div>
+        ) : (
+          <div className="text-center py-24 text-text-dim text-sm">
+            No leads here yet — set a target and hit “Find new leads” to research real companies.
+          </div>
+        )
       ) : (
         <div className="bg-surface border border-border rounded-xl overflow-hidden">
           <table className="w-full text-sm">
