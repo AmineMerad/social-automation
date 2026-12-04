@@ -11,7 +11,7 @@ log = logging.getLogger(__name__)
 
 
 def _resolve_month(year: int | None, month: int | None) -> tuple[int, int]:
-    today = datetime.now(timezone.utc)()
+    today = datetime.now(timezone.utc)
     if year is None or month is None:
         if today.month == 12:
             return today.year + 1, 1
@@ -93,7 +93,7 @@ def vote_idea(idea_id: int, decision: str, note: str = "") -> db.PostIdea:
             raise LookupError(f"No idea with id {idea_id}")
         idea.status = status
         idea.vote_note = note.strip() or None
-        idea.voted_at = datetime.now(timezone.utc)()
+        idea.voted_at = datetime.now(timezone.utc)
         s.commit()
         s.refresh(idea)
         log.info(f"Idea #{idea_id} → {status}")
@@ -114,7 +114,7 @@ def finalize_plan(year: int | None = None, month: int | None = None) -> db.Conte
                 "Run `python main.py plan list` and vote on more."
             )
         plan.status = "approved"
-        plan.finalized_at = datetime.now(timezone.utc)()
+        plan.finalized_at = datetime.now(timezone.utc)
         s.commit()
         s.refresh(plan)
         log.info(f"✓ Plan {year}-{month:02d} finalized with {len(approved)} ideas")

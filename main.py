@@ -353,10 +353,11 @@ def agent_status():
 app.add_typer(agent_app, name="agent")
 
 # Ledgerwise lead platform
-from core.leads_cli import leads_app, reply_app, calls_app  # noqa: E402
+from core.leads_cli import leads_app, reply_app, calls_app, gtm_app  # noqa: E402
 app.add_typer(leads_app, name="leads")
 app.add_typer(reply_app, name="reply")
 app.add_typer(calls_app, name="calls")
+app.add_typer(gtm_app, name="gtm")
 
 # ── R2 subcommand group ─────────────────────────────────────────────
 

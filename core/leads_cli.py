@@ -16,7 +16,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from core import db, research, qualify, outreach, rules
+from core import db, qualify, outreach, rules
 
 leads_app = typer.Typer(help="Lead platform — research, qualify, draft")
 console = Console()
@@ -26,16 +26,15 @@ console = Console()
 def discover(
     target: int = typer.Option(30, help="How many companies to research"),
 ):
-    """Search the web and research real companies into sourced facts."""
-    leads = research.run_discovery_pipeline(target)
-    table = Table(title=f"Researched {len(leads)} companies")
-    table.add_column("id")
-    table.add_column("name")
-    table.add_column("domain")
-    table.add_column("facts")
-    for l in leads:
-        table.add_row(str(l.id), l.name, l.domain, str(len(json.loads(l.facts_json))))
-    console.print(table)
+    """Run the LangGraph lead pipeline: research -> qualify -> draft."""
+    from orchestration import gtm
+    result = gtm.run_goal("find leads", target=target)
+    for e in result["events"]:
+        console.print(f"  · {e}")
+    if result["errors"]:
+        console.print(f"✗ {result['errors']}", style="red")
+    else:
+        console.print(f"✓ {result['drafted']} drafts ready for review", style="green")
 
 
 @leads_app.command("list")
@@ -84,7 +83,6 @@ def draft_cmd(all_leads: bool = typer.Option(False, "--all"), min_score: int = 4
 
 
 reply_app = typer.Typer(help="Reply agent")
-app_message = None
 
 
 @reply_app.command("simulate")
@@ -110,3 +108,24 @@ def slots():
             console.print(f"  {s['start']}  ({s['end']})")
     except calcom.CalcomError as e:
         console.print(f"✗ {e}", style="red")
+
+
+gtm_app = typer.Typer(help="One GTM platform — routes goals to the right pipeline")
+
+
+@gtm_app.command("run")
+def gtm_run(
+    goal: str = typer.Argument(..., help="e.g. 'find 10 leads' or 'propose content'"),
+    target: int = typer.Option(30, help="Lead target for lead goals"),
+):
+    """Route a goal through the LangGraph GTM orchestrator."""
+    from orchestration import gtm
+    result = gtm.run_goal(goal, target=target)
+    for e in result.get("events", []):
+        console.print(f"  · {e}")
+    if result.get("errors"):
+        console.print(f"✗ {result['errors']}", style="red")
+    elif result.get("error"):
+        console.print(f"✗ {result['error']}", style="red")
+    else:
+        console.print(f"✓ done: {result.get('action')}", style="green")

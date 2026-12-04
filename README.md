@@ -56,6 +56,34 @@ stack, agent pattern, FastAPI + React dashboard and Docker deploy).
 - **Dashboard:** React + Vite (dark UI, non-technical friendly)
 - **Deploy:** Docker / Railway
 
+## Orchestration: one GTM platform, many capabilities (`orchestration/`)
+
+The platform's AI capabilities are chained by **LangGraph** graphs — the
+control flow lives in `orchestration/`, the capability code in `core/` and
+`agents/` (graphs route state; they don't reimplement):
+
+```mermaid
+flowchart LR
+    G["gtm.run_goal(goal)"] --> R{"route"}
+    R -- "find leads" --> L["lead_pipeline"]
+    R -- "propose content" --> C["content_pipeline"]
+    R -- "inbound reply" --> P["reply_pipeline"]
+    L --> L1["discover"] --> L2["research"] --> L3["qualify"] --> L4["draft"] --> H["human review gate"]
+    P --> P1["rule gate"] --> P2["classify"] --> P3{"route"}
+    P3 -- "stop" --> P4["blocklist"]
+    P3 -- "unsure" --> P5["handoff"]
+    P3 -- "booking" --> P6["slots / book"]
+    P3 -- "question" --> P7["answer"] --> H2["send gate"]
+```
+
+- `lead_pipeline` — discover → research → qualify → draft; ends at the human review gate
+- `reply_pipeline` — every inbound reply: rule gate first, classify, then block / handoff / slots / book / answer
+- `content_pipeline` — content idea proposals for Ledgerwise's own social presence; ends at the team voting gate
+
+Capabilities failing (missing key, rate limit) degrade to a human handoff
+instead of crashing the run. Tracing goes to LangSmith when
+`LANGSMITH_TRACING=true` + `LANGSMITH_API_KEY` are set (free dev tier).
+
 ## Quick start
 
 ```bash

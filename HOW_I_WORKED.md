@@ -19,10 +19,18 @@
 | Dashboard | React + Vite | Existing repo pattern; reused its components for a consistent dark UI |
 | Hosting | Docker → Railway | Repo already Dockerized; Railway runs the image and gives a public URL + webhooks |
 | AI coding tool | OpenCode (GLM-5.3-Flash) + occasional Claude Code | I directed every design decision; the AI wrote drafts of code, I reviewed, tested and corrected |
+| Orchestration | LangGraph | Chained the capabilities (lead pipeline, reply pipeline, content pipeline) as graphs instead of ad-hoc function calls: control flow separate from capability code, every step logged, failures degrade to a human handoff |
+| Tracing | LangSmith (free dev tier) | Graph-step traces; complements the `agent_events` audit table |
 
 ## My plan, and how it changed
 
-<!-- TODO: fill from the real session log at the end -->
+Started as a single-purpose lead platform (research → qualify → draft →
+reply → book). After reviewing LangChain's GTM Agent write-up, the plan
+grew into one orchestrated GTM platform: LangGraph graphs chaining the
+lead pipeline, the reply pipeline and a content pipeline (Ledgerwise's
+own social presence) over shared SQLite context — while keeping every
+human gate from the original design. The existing capability code stayed
+as-is; the orchestration layer routes between it.
 
 ## Rules and context I gave my AI coding tool
 
@@ -35,7 +43,20 @@ guess.
 
 ## Where the AI got something wrong, and how I noticed
 
-<!-- TODO: fill with concrete incidents from the session log -->
+- Pre-existing repo bug found while wiring the content pipeline: `core/planning.py`
+  called `datetime.now(timezone.utc)()` — an extra call on the returned datetime,
+  so idea proposals crashed with "'datetime.datetime' object is not callable".
+  Noticed on the first orchestrator run; fixed the three occurrences.
+- The first LangGraph refactor classified inbound emails without the exact
+  slot times we had offered, which the booking-confirm matcher needs;
+  caught it reviewing the confirm-matching path and added
+  `email_messages.offered_slots_json` plus offered-slot context to the
+  classifier before running any real eval.
+- An LLM outage crashed the whole reply graph (HTTP 500). Caught it testing
+  the API without keys; nodes now degrade to a `needs_human` handoff with
+  the failure reason recorded.
+
+<!-- TODO: fill with further incidents from the session log -->
 
 ## How I checked the agent's answers are right
 

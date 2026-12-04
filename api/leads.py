@@ -97,12 +97,13 @@ class RunDiscoveryRequest(BaseModel):
 
 @router.post("/discover")
 def run_discovery(req: RunDiscoveryRequest):
-    """Discover + research new companies (Firecrawl). Long-running."""
-    try:
-        leads = research.run_discovery_pipeline(req.target)
-        return {"data": [{"id": l.id, "name": l.name, "domain": l.domain} for l in leads]}
-    except research.firecrawl.FirecrawlError as e:
-        raise HTTPException(502, str(e))
+    """Runs the LangGraph lead pipeline: discover -> research -> qualify -> draft.
+
+    Ends at the human review gate; nothing sends from here.
+    """
+    from orchestration import gtm
+    result = gtm.run_goal("find leads", target=req.target)
+    return {"data": result}
 
 
 @router.post("/{lead_id}/qualify")

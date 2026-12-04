@@ -152,90 +152,13 @@ def _record_inbound(thread: db.Thread, from_addr: str, subject: str, body: str) 
 
 def handle_inbound_email(from_addr: str, subject: str, body: str,
                          external_id: str | None = None) -> dict:
-    """Entry point for the Resend inbound webhook (and the simulator)."""
-    # Rule 3 has absolute priority, checked before anything else.
-    if rules.said_stop(subject + "\n" + body):
-        lead = _find_lead_by_address(from_addr)
-        if lead:
-            rules.block(from_addr, reason="asked to stop", thread_id=None)
-            with db.Session() as s:
-                t = s.query(db.Thread).filter_by(lead_id=lead.id).first()
-                if t:
-                    t.status = "stopped"
-                    t.needs_human = False
-                    s.add(db.EmailMessage(
-                        thread_id=t.id, direction="in", from_addr=from_addr,
-                        to_addr=settings.resend_from, subject=subject, body=body,
-                        sent_by="prospect", status="sent",
-                        classification="not_interested", confidence="1.0",
-                    ))
-                    s.commit()
-                    db.log_agent_event("blocklist", lead_id=lead.id, thread_id=t.id,
-                                       summary=f"{from_addr} said stop — blocked permanently")
-                    return {"action": "blocked", "thread_id": t.id}
-        rules.block(from_addr, reason="asked to stop")
-        return {"action": "blocked"}
+    """Entry point for the Resend inbound webhook (and the simulator).
 
-    if rules.is_blocked(from_addr):
-        log.info(f"Ignoring email from blocked address {from_addr}")
-        return {"action": "ignored_blocked"}
-
-    lead = _find_lead_by_address(from_addr)
-    if not lead:
-        db.log_agent_event("handoff", summary=f"Unknown sender {from_addr} — flagged to human")
-        return {"action": "unknown_sender"}
-
-    thread = _get_or_create_thread(lead, subject, external_id or "")
-    _record_inbound(thread, from_addr, subject, body)
-
-    # A human took this thread over — the agent stands down.
-    with db.Session() as s:
-        t = s.get(db.Thread, thread.id)
-        if t.human_takeover:
-            db.log_agent_event("handoff", lead_id=lead.id, thread_id=t.id,
-                               summary="Inbound received while human in control — agent stood down")
-            return {"action": "human_has_takeover", "thread_id": t.id}
-
-    classification = classify(subject + "\n" + body,
-                              offered_slots=_last_offered_slots(thread.id))
-    category = classification.get("category", "other")
-    confidence = float(classification.get("confidence", 0.5))
-    unsure = bool(classification.get("unsure", True))
-
-    with db.Session() as s:
-        msg = (
-            s.query(db.EmailMessage)
-            .filter(db.EmailMessage.thread_id == thread.id, db.EmailMessage.direction == "in")
-            .order_by(db.EmailMessage.created_at.desc()).first()
-        )
-        if msg:
-            msg.classification = category
-            msg.confidence = str(confidence)
-            s.commit()
-
-    db.log_agent_event("classify", lead_id=lead.id, thread_id=thread.id,
-                       summary=f"{category} (confidence {confidence:.2f}, unsure={unsure})",
-                       detail=classification)
-
-    if category == "not_interested":
-        rules.block(from_addr, reason="classified not interested", thread_id=thread.id)
-        with db.Session() as s:
-            t = s.get(db.Thread, thread.id)
-            t.status = "stopped"
-            s.commit()
-        return {"action": "blocked", "thread_id": thread.id}
-
-    if unsure or not rules.confidence_ok(confidence):
-        return _hand_off(thread, lead,
-                         f"Low confidence reply ({category}, {confidence:.2f})"
-                         + (f" — {classification.get('reason')}" if classification.get("reason") else ""))
-
-    if category == "booking_confirm":
-        return _handle_booking_confirm(thread, lead, classification, confidence)
-    if category == "booking_intent":
-        return _handle_booking_intent(thread, lead, confidence)
-
-    return _answer(thread, lead, category, body, confidence)
+    Delegates to the LangGraph reply pipeline — the graph IS the flow;
+    this wrapper keeps the webhook and eval API stable.
+    """
+    from orchestration.reply_pipeline import run_reply_pipeline
+    return run_reply_pipeline(from_addr, subject, body, external_id)
 
 
 def _last_offered_slots(thread_id: int) -> str:
