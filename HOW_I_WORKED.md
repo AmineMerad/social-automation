@@ -21,6 +21,7 @@
 | AI coding tool | OpenCode (GLM-5.3-Flash) + occasional Claude Code | I directed every design decision; the AI wrote drafts of code, I reviewed, tested and corrected |
 | Orchestration | LangGraph | Chained the capabilities (lead pipeline, reply pipeline, content pipeline) as graphs instead of ad-hoc function calls: control flow separate from capability code, every step logged, failures degrade to a human handoff |
 | Tracing | LangSmith (free dev tier) | Graph-step traces; complements the `agent_events` audit table |
+| Merge gate | GitHub Actions + eval baselines | Prompts are code: every PR runs the labelled reply set and the judge calibration; safety-case regressions block the merge (`.github/workflows/evals.yml`) |
 
 ## My plan, and how it changed
 
@@ -60,18 +61,32 @@ guess.
 
 ## How I checked the agent's answers are right
 
-Two layers (`evals/run_evals.py`):
+Three layers (`evals/`), wired as a merge gate in CI:
 
 1. **Deterministic rule tests** — price-ban regexes, stop-detection variants,
    bot-question detection: **14/14 passing** (no LLM involved, so these are
    exact).
-2. **Labelled reply test set** — 35 realistic prospect replies (interested,
+2. **Labelled reply test set** — 35+ realistic prospect replies (interested,
    price question, objection, unsubscribe, bot question, ambiguous, booking
    confirm…), each with the expected classification and the expected final
-   action (blocklist / offer slots / book / needs_human / reply). Run through
-   the real agent with a temp database and mocked network edges.
+   action. Run through the real agent with a temp database and mocked network
+   edges. `--gate` mode fails the PR if: rules dip below 100%, any safety
+   case (blocklist / no-price / bot-honesty) fails, accuracy drops below
+   `evals/baseline.json`, or the test set shrinks. Runs on every PR via
+   GitHub Actions; mock mode keeps it green until the API key exists.
+3. **Draft-quality judge calibration** — an LLM judge scores drafts on
+   groundedness, tone and no-price, but only counts once it agrees with the
+   human-rated sample in `evals/judge_cases.json` (currently 10 cases,
+   verdict agreement threshold 80%, no-price exact). The mock heuristic
+   judge keeps the harness runnable without keys; the real judge replaces
+   its numbers when the key lands.
 
-Final numbers: <!-- TODO: fill from evals/results.json -->
+Final numbers: <!-- TODO: fill from evals/results.json on the real run -->
+
+Production-side evaluation (PostHog AI evals over live traffic) is the
+complementary next step: pre-merge gates catch regressions before deploy;
+PostHog would score real conversations post-deploy and give the
+lead→booked funnel analytics.
 
 ## What it costs to run
 

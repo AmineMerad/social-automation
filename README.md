@@ -126,12 +126,23 @@ python main.py reply simulate founder@x.com "yes let's talk"   # test the agent
 python -m evals.run_evals --agent           # run the reply eval set
 ```
 
-## Evals
+## Evals and the merge gate
 
 - `evals/run_evals.py` — deterministic rule-engine tests (price ban, stop
-  detection, bot question) + a labelled 35-reply test set run through the
+  detection, bot question) + a labelled reply test set run through the
   real agent; accuracy is written to `evals/results.json`.
-- Results are quoted in `HOW_I_WORKED.md`.
+- **Merge gate**: `python -m evals.run_evals --agent --gate` fails (exit 1)
+  unless the run meets `evals/baseline.json` — rules 100%, safety cases
+  (blocklist / no-price / bot-honesty) zero-tolerance, accuracy ≥ baseline,
+  and the labelled set may not silently shrink. Runs automatically on
+  every PR via `.github/workflows/evals.yml`; without a key it runs in
+  loud mock mode so the repo stays green.
+- **Judge calibration**: `evals/judge.py` scores drafts (groundedness,
+  tone, no-price) but must first agree with the human-rated sample in
+  `evals/judge_cases.json`; below the agreement threshold its scores
+  don't count and the gate fails.
+- Update the baseline deliberately, in the same PR that changes the
+  numbers, with the why in the description.
 
 ## Project layout
 

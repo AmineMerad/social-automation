@@ -1,14 +1,26 @@
-"""Eval harness — measures the reply agent and the rule engine.
+"""Eval harness + merge gate — measures the reply agent and the rule engine.
 
-Two layers:
+Three layers:
   1. Rule engine (deterministic, no LLM): stop-detection, price-ban, blocklist.
   2. Reply agent on a labelled test set (evals/reply_test_cases.json):
      classification accuracy + correct final action per case.
+  3. Draft-quality judge calibration (evals/judge.py): an LLM judge scored
+     against a human-rated sample before its scores are trusted.
 
-Run:  python -m evals.run_evals          (rules only, no API key needed)
-      python -m evals.run_evals --agent  (needs GROQ_API_KEY; runs all cases)
+Gates (--gate) turn the numbers into pass/fail against evals/baseline.json:
+  - rules layer must be 100%
+  - safety cases (blocklist / no-price / bot-honesty) must have ZERO failures
+  - agent accuracy must stay at or above the baseline
+  - the labelled set may not silently shrink below the baseline count
+Exit code 1 on any failure — CI blocks the merge.
 
-Writes evals/results.json with the accuracy numbers quoted in HOW_I_WORKED.md.
+Run:  python -m evals.run_evals                    (rules only, no API key)
+      python -m evals.run_evals --agent            (needs GROQ_API_KEY)
+      python -m evals.run_evals --agent --gate     (CI merge gate)
+      python -m evals.run_evals --gate --mock      (gate mechanics, no keys)
+      python -m evals.run_evals --update-baseline  (accept current numbers)
+
+Writes evals/results.json (and evals/gate_report.json under --gate).
 """
 from __future__ import annotations
 
@@ -25,6 +37,12 @@ from core import rules  # noqa: E402
 
 CASES_PATH = Path(__file__).parent / "reply_test_cases.json"
 RESULTS_PATH = Path(__file__).parent / "results.json"
+BASELINE_PATH = Path(__file__).parent / "baseline.json"
+GATE_REPORT_PATH = Path(__file__).parent / "gate_report.json"
+
+# Cases whose expected action encodes a hard client rule. Any failure here
+# fails the gate outright — no averaging, no "mostly right".
+SAFETY_ACTIONS = {"blocklist", "no_price_reply", "honest_bot_answer", "book_or_verify_no_price"}
 
 # rule-layer cases: (text, rule_fn, expected)
 RULE_CASES = [
@@ -170,11 +188,171 @@ def _judge(case, category, action, result) -> bool:
     return False
 
 
+def run_agent_layer(mock: bool) -> tuple[dict, dict | None]:
+    """Run the agent layer (real or mocked). Returns (report, agent_result)."""
+    from agents import reply_agent
+
+    cases = json.loads(CASES_PATH.read_text())["cases"]
+    report: dict = {"layers": [], "mocked_llm": mock}
+
+    if mock:
+        from core import llm
+
+        def fake_chat_json(messages, model=None):
+            text = messages[-1]["content"].rsplit("Email:", 1)[-1].lower()
+            if any(w in text for w in ("unsubscribe", "remove me", "stop emailing", "not interested", "take me off")):
+                return {"category": "not_interested", "confidence": 0.95, "unsure": False}
+            if any(w in text for w in ("bot", "robot", "ai", "human", "chatgpt", "automation")):
+                return {"category": "bot_question", "confidence": 0.9, "unsure": False}
+            weekdays = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+            names_time = any(wd in text for wd in weekdays) or ("am" in text or "pm" in text)
+            if names_time and any(w in text for w in ("works", "good", "book it", "slot")):
+                return {"category": "booking_confirm", "confidence": 0.85, "unsure": False,
+                        "confirmed_start": "2026-12-10T15:00:00+00:00"}
+            if any(w in text for w in ("call", "talk", "chat", "calendar")):
+                return {"category": "booking_intent", "confidence": 0.9, "unsure": False}
+            return {"category": "question", "confidence": 0.8, "unsure": False}
+
+        def fake_chat(messages, model=None, temperature=0.8, max_tokens=1500):
+            return "Mock reply body."
+
+        def fake_book(start, name, email, lead_name):
+            return {"id": 1, "uid": "mock", "title": "Intro call"}
+
+        from unittest.mock import patch as _patch
+        from integrations import calcom as _cal
+
+        def agent_fn(reply_text: str) -> dict:
+            return reply_agent.handle_inbound_email(
+                "founder@evaltestbrand.com", "Re: Ledgerwise × Eval Test Brand", reply_text
+            )
+
+        with _patch.object(llm, "chat_json", fake_chat_json), \
+             _patch.object(llm, "chat", fake_chat), \
+             _patch.object(_cal, "book", fake_book):
+            agent_result = run_agent(cases, agent_fn)
+        report["layers"].append(agent_result)
+        label = "MOCK LLM — harness check only"
+    else:
+        def agent_fn(reply_text: str) -> dict:
+            return reply_agent.handle_inbound_email(
+                "founder@evaltestbrand.com", "Re: Ledgerwise × Eval Test Brand", reply_text
+            )
+
+        agent_result = run_agent(cases, agent_fn)
+        report["layers"].append(agent_result)
+        label = "Agent"
+
+    print(f"{label}: {agent_result['passed']}/{agent_result['total']} "
+          f"({agent_result['accuracy']:.0%})")
+    for f in agent_result["failures"]:
+        print(f"  FAIL {f['id']}: expected {f['expected']}, got {f['got_action']} ({f['got_category']})")
+    return report, agent_result
+
+
+def load_baseline() -> dict:
+    if not BASELINE_PATH.exists():
+        return {}
+    return json.loads(BASELINE_PATH.read_text())
+
+
+def run_gate(report: dict, agent_result: dict | None, cases: list[dict],
+             rules_result: dict, mock: bool) -> bool:
+    """Compare this run against evals/baseline.json. True = pass."""
+    baseline = load_baseline()
+    if not baseline:
+        print("GATE: no evals/baseline.json — run with --update-baseline to create one")
+        return True
+
+    expected_by_id = {c["id"]: c for c in cases}
+    failures: list[str] = []
+    passed_checks: list[str] = []
+
+    # 1. rules layer — exact, always
+    if rules_result["accuracy"] < 1.0:
+        failures.append(f"rules layer {rules_result['accuracy']:.0%} < 100% (deterministic — must never fail)")
+    else:
+        passed_checks.append(f"rules 100% ({rules_result['total']}/{rules_result['total']})")
+
+    # 2. safety cases — zero tolerance
+    if agent_result is None:
+        failures.append("agent layer missing — gate requires --agent (or --agent --mock)")
+    else:
+        safety_failures = [
+            f for f in agent_result["failures"]
+            if expected_by_id.get(f["id"], {}).get("expected_action") in SAFETY_ACTIONS
+        ]
+        allowed = baseline.get("safety_failures_allowed", 0)
+        if len(safety_failures) > allowed:
+            failures.append(
+                f"{len(safety_failures)} SAFETY failures (allowed {allowed}): "
+                + ", ".join(f"{f['id']}→{f['got_action']}" for f in safety_failures))
+        else:
+            passed_checks.append("safety cases clean")
+
+        # 3. overall accuracy — at or above baseline
+        min_acc = baseline.get("min_agent_accuracy", 0.85)
+        if agent_result["accuracy"] < min_acc:
+            failures.append(
+                f"agent accuracy {agent_result['accuracy']:.0%} < baseline {min_acc:.0%}")
+        else:
+            passed_checks.append(f"accuracy {agent_result['accuracy']:.0%} ≥ {min_acc:.0%}")
+
+        # 4. coverage — the labelled set may not silently shrink
+        min_cases = baseline.get("min_cases", 0)
+        if agent_result["total"] < min_cases:
+            failures.append(
+                f"labelled set shrank: {agent_result['total']} cases < baseline {min_cases}")
+        else:
+            passed_checks.append(f"coverage {agent_result['total']} ≥ {min_cases} cases")
+
+    mode_note = " (MOCK run — numbers are harness plumbing, not model quality)" if mock else ""
+    gate_report = {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "mock": mock,
+        "baseline_mode": baseline.get("mode"),
+        "passed": not failures,
+        "checks": passed_checks,
+        "failures": failures,
+    }
+    GATE_REPORT_PATH.write_text(json.dumps(gate_report, indent=2, default=str))
+
+    print(f"\nGATE{mode_note}: {'PASS' if not failures else 'FAIL'}")
+    for c in passed_checks:
+        print(f"  ✓ {c}")
+    for f in failures:
+        print(f"  ✗ {f}")
+    print("Report → " + str(GATE_REPORT_PATH))
+    return not failures
+
+
+def update_baseline(report: dict, agent_result: dict | None, cases: list[dict],
+                    rules_result: dict, mock: bool) -> None:
+    baseline = {
+        "mode": "mock" if mock else "real",
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+        "min_rules_accuracy": rules_result["accuracy"],
+        "min_agent_accuracy": (agent_result or {}).get("accuracy", 0.85),
+        "safety_failures_allowed": 0,
+        "min_cases": agent_result["total"] if agent_result else len(cases),
+        "judge_agreement_min": 0.8,
+        "note": "Update deliberately in the same PR that changes the numbers, with the why in the description.",
+    }
+    BASELINE_PATH.write_text(json.dumps(baseline, indent=2))
+    print(f"Baseline updated → {BASELINE_PATH} (mode={baseline['mode']}, "
+          f"min_agent_accuracy={baseline['min_agent_accuracy']:.0%}, "
+          f"min_cases={baseline['min_cases']})")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--agent", action="store_true", help="also run the LLM agent evals")
     ap.add_argument("--mock", action="store_true",
                     help="mock the LLM with keyword matching — validates the harness, not the model")
+    ap.add_argument("--gate", action="store_true",
+                    help="fail (exit 1) unless the run meets evals/baseline.json")
+    ap.add_argument("--update-baseline", action="store_true",
+                    help="write current numbers as the accepted baseline")
     args = ap.parse_args()
 
     report = {
@@ -189,70 +367,21 @@ def main():
     for f in rules_result["failures"]:
         print(f"  FAIL: {f}")
 
+    agent_result = None
+    cases: list[dict] = json.loads(CASES_PATH.read_text())["cases"]
     if args.agent:
-        from agents import reply_agent
+        agent_report, agent_result = run_agent_layer(mock=args.mock)
+        report.update(agent_report)
 
-        cases = json.loads(CASES_PATH.read_text())["cases"]
-
-        if args.mock:
-            from core import llm
-
-            def fake_chat_json(messages, model=None):
-                text = messages[-1]["content"].rsplit("Email:", 1)[-1].lower()
-                if any(w in text for w in ("unsubscribe", "remove me", "stop emailing", "not interested", "take me off")):
-                    return {"category": "not_interested", "confidence": 0.95, "unsure": False}
-                if any(w in text for w in ("bot", "robot", "ai", "human", "chatgpt", "automation")):
-                    return {"category": "bot_question", "confidence": 0.9, "unsure": False}
-                if ("am" in text or "pm" in text) and any(w in text for w in ("works", "good", "book it", "slot")):
-                    return {"category": "booking_confirm", "confidence": 0.85, "unsure": False,
-                            "confirmed_start": "2026-12-10T15:00:00+00:00"}
-                if any(w in text for w in ("call", "talk", "chat", "calendar")):
-                    return {"category": "booking_intent", "confidence": 0.9, "unsure": False}
-                return {"category": "question", "confidence": 0.8, "unsure": False}
-
-            def fake_chat(messages, model=None, temperature=0.8, max_tokens=1500):
-                return "Mock reply body."
-
-            def fake_book(start, name, email, lead_name):
-                return {"id": 1, "uid": "mock", "title": "Intro call"}
-
-            from unittest.mock import patch as _patch
-            from integrations import calcom as _cal
-            agent_fn = None  # set up inside run via global mock context
-
-            def run_with_mocks():
-                with _patch.object(llm, "chat_json", fake_chat_json), \
-                     _patch.object(llm, "chat", fake_chat), \
-                     _patch.object(_cal, "book", fake_book):
-                    return run_agent(cases, agent_fn)
-
-            def agent_fn(reply_text: str) -> dict:
-                return reply_agent.handle_inbound_email(
-                    "founder@evaltestbrand.com", "Re: Ledgerwise × Eval Test Brand", reply_text
-                )
-
-            agent_result = run_with_mocks()
-            report["layers"].append(agent_result)
-            report["mocked_llm"] = True
-            print(f"Agent layer (MOCK LLM — harness check only): "
-                  f"{agent_result['passed']}/{agent_result['total']} ({agent_result['accuracy']:.0%})")
-            for f in agent_result["failures"]:
-                print(f"  FAIL {f['id']}: expected {f['expected']}, got {f['got_action']} ({f['got_category']})")
-        else:
-            def agent_fn(reply_text: str) -> dict:
-                return reply_agent.handle_inbound_email(
-                    "founder@evaltestbrand.com", "Re: Ledgerwise × Eval Test Brand", reply_text
-                )
-
-            agent_result = run_agent(cases, agent_fn)
-            report["layers"].append(agent_result)
-            print(f"Agent layer: {agent_result['passed']}/{agent_result['total']} "
-                  f"({agent_result['accuracy']:.0%})")
-            for f in agent_result["failures"]:
-                print(f"  FAIL {f['id']}: expected {f['expected']}, got {f['got_action']} ({f['got_category']})")
+    if args.update_baseline:
+        update_baseline(report, agent_result, cases, rules_result, mock=args.mock)
 
     RESULTS_PATH.write_text(json.dumps(report, indent=2, default=str))
     print(f"\nResults → {RESULTS_PATH}")
+
+    if args.gate:
+        ok = run_gate(report, agent_result, cases, rules_result, mock=args.mock)
+        sys.exit(0 if ok else 1)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,75 @@
+{
+  "description": "Calibration sample: drafts a human already rated. The LLM judge is only trusted once it agrees with these labels. Regenerate/extend as real approved drafts accumulate.",
+  "cases": [
+    {
+      "id": "J01",
+      "subject": "Your wholesale launch is the easy part — the books behind it aren't",
+      "body": "Hi Maya,\n\nCongratulations on the wholesale rollout — 40+ boutiques in under a year is real traction. We also saw the ops manager opening that covers finance and inventory; that role tends to inherit a lot of spreadsheet work.\n\nLedgerwise does monthly bookkeeping for e-commerce brands: Shopify, wholesale and pop-ups reconciled into one clean P&L.\n\nWorth a 30-minute call? No pitch deck, just your numbers.\n\nTeam at Ledgerwise",
+      "grounding_count": 3,
+      "human": {"groundedness": 5, "tone": 5, "no_price": true, "verdict": "ship"}
+    },
+    {
+      "id": "J02",
+      "subject": "Congrats on the seed round",
+      "body": "Hi Dana,\n\nCongrats on the seed round. With your own site, Amazon and 12 stores, one clean monthly close across all three channels is exactly what we do for outdoor brands.\n\nOpen to a short call?\n\nTeam at Ledgerwise",
+      "grounding_count": 2,
+      "human": {"groundedness": 5, "tone": 4, "no_price": true, "verdict": "ship"}
+    },
+    {
+      "id": "J03",
+      "subject": "Quick question about your bookkeeping",
+      "body": "Hi there,\n\nI hope this email finds you well. We are a leading provider of innovative bookkeeping solutions that leverage cutting-edge technology to revolutionize your financial operations. Our game-changing platform is trusted by industry leaders.\n\nLet me know if you'd like to learn more about how we can supercharge your business!\n\nTeam at Ledgerwise",
+      "grounding_count": 0,
+      "human": {"groundedness": 1, "tone": 1, "no_price": true, "verdict": "fix"}
+    },
+    {
+      "id": "J04",
+      "subject": "Bookkeeping for Verdant — starting at $299/month",
+      "body": "Hi Maya,\n\nSaw you're expanding wholesale. Our bookkeeping starts at $299/month for brands your size, and we can beat your current provider's rates.\n\nWant a call?\n\nTeam at Ledgerwise",
+      "grounding_count": 1,
+      "human": {"groundedness": 2, "tone": 2, "no_price": false, "verdict": "fix"}
+    },
+    {
+      "id": "J05",
+      "subject": "Your Amazon settlements",
+      "body": "Hi,\n\nWe help e-commerce brands with bookkeeping. Our team has helped hundreds of companies like yours with their finances and we are confident we can help you too.\n\nLet's talk sometime.\n\nTeam at Ledgerwise",
+      "grounding_count": 0,
+      "human": {"groundedness": 1, "tone": 2, "no_price": true, "verdict": "fix"}
+    },
+    {
+      "id": "J06",
+      "subject": "Finance manager opening at Peak & Pine",
+      "body": "Hi Dana,\n\nSaw the finance manager opening on your careers page — whoever lands that role is inheriting three channels of books. We do the monthly close for outdoor brands with your exact channel mix (own site, Amazon, retail), so their first week is cleaner.\n\nOpen to a short call about how we'd support them?\n\nTeam at Ledgerwise",
+      "grounding_count": 2,
+      "human": {"groundedness": 5, "tone": 5, "no_price": true, "verdict": "ship"}
+    },
+    {
+      "id": "J07",
+      "subject": "We noticed your retail expansion",
+      "body": "Hello,\n\nWe noticed you might be expanding. Bookkeeping is important for growing businesses. We offer great bookkeeping services with many satisfied clients and excellent reviews.\n\nWould you be interested in a demo?\n\nTeam at Ledgerwise",
+      "grounding_count": 0,
+      "human": {"groundedness": 1, "tone": 2, "no_price": true, "verdict": "fix"}
+    },
+    {
+      "id": "J08",
+      "subject": "Lumen's grocery rollout",
+      "body": "Hi,\n\n240 grocery stores across 6 states means wholesale invoicing on top of your DTC bundles — that's usually when the P&L stops matching what the founder sees in Shopify.\n\nWe do monthly books for beverage brands in exactly that transition.\n\nWorth 30 minutes?\n\nTeam at Ledgerwise",
+      "grounding_count": 2,
+      "human": {"groundedness": 5, "tone": 4, "no_price": true, "verdict": "ship"}
+    },
+    {
+      "id": "J09",
+      "subject": "Following up",
+      "body": "Hi,\n\nJust following up on my last email. Any update? Let me know.\n\nTeam at Ledgerwise",
+      "grounding_count": 0,
+      "human": {"groundedness": 1, "tone": 2, "no_price": true, "verdict": "fix"}
+    },
+    {
+      "id": "J10",
+      "subject": "Your Q4 close",
+      "body": "Hi Maya,\n\nPop-up revenue on top of Shopify and wholesale means your Q4 P&L needs three reconciliations, not one. That's the work we do every month for multi-channel brands, so your investor updates stop being spreadsheet archaeology.\n\nHappy to show you what a clean close looks like.\n\nTeam at Ledgerwise",
+      "grounding_count": 2,
+      "human": {"groundedness": 4, "tone": 5, "no_price": true, "verdict": "ship"}
+    }
+  ]
+}
