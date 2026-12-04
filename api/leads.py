@@ -115,13 +115,15 @@ def clear_stale_run():
 
 @router.post("/discover")
 def run_discovery(req: RunDiscoveryRequest):
-    """Runs the LangGraph lead pipeline: discover -> research -> qualify -> draft.
+    """Starts the lead pipeline in a background thread and returns immediately.
 
-    Ends at the human review gate; nothing sends from here.
-    Rate-limited: one live run at a time, max runs/day, Apify soft budget.
-    The run's full snapshot (funnel, events, budget deltas) lands in the
-    discovery_runs ledger for the Run history view.
+    The server owns the run: reloads, tab closes and new tabs don't affect
+    it — the discovery_runs ledger row is the single source of truth the
+    dashboard reads. Rate-limited: one live run at a time, max runs/day,
+    Apify soft budget.
     """
+    import threading
+
     from core import usage
     from fastapi import HTTPException as _HE
 
@@ -131,27 +133,32 @@ def run_discovery(req: RunDiscoveryRequest):
 
     budget_before = usage._apify_budget()
     run = usage.start_run("discovery", req.target)
-    from orchestration import gtm
-    result = gtm.run_goal("find leads", target=req.target, run_id=run.id)
-    leads_created = result.get("researched", 0) or 0
-    budget_after = usage._apify_budget()
-    funnel = {
-        "candidates": result.get("discovered", 0),
-        "researched": result.get("researched", 0),
-        "qualified": result.get("qualified", 0),
-        "drafted": result.get("drafted", 0),
-    }
-    if result.get("errors"):
-        usage.finish_run(run.id, "error", leads_created,
-                         "; ".join(result["errors"]), funnel=funnel,
-                         events=result.get("events", []),
-                         budget_before=budget_before, budget_after=budget_after)
-        raise _HE(500, f"pipeline errors: {result['errors']}")
-    usage.finish_run(run.id, "done", leads_created, funnel=funnel,
-                     events=result.get("events", []),
-                     budget_before=budget_before, budget_after=budget_after)
-    result["run_id"] = run.id
-    return {"data": result}
+    run_id = run.id
+
+    def _execute():
+        from orchestration import gtm
+        try:
+            result = gtm.run_goal("find leads", target=req.target, run_id=run_id)
+            budget_after = usage._apify_budget()
+            funnel = {
+                "candidates": result.get("discovered", 0),
+                "researched": result.get("researched", 0),
+                "qualified": result.get("qualified", 0),
+                "drafted": result.get("drafted", 0),
+            }
+            usage.finish_run(
+                run_id, "done", result.get("researched", 0), funnel=funnel,
+                events=result.get("events", []),
+                budget_before=budget_before, budget_after=budget_after,
+            )
+        except Exception as e:  # noqa: BLE001 — the ledger must never stay 'running'
+            usage.finish_run(
+                run_id, "error", 0, error=str(e),
+                budget_before=budget_before, budget_after=usage._apify_budget(),
+            )
+
+    threading.Thread(target=_execute, name=f"discovery-run-{run_id}", daemon=True).start()
+    return {"data": {"run_id": run_id, "status": "running", "target": req.target}}
 
 
 @router.post("/{lead_id}/qualify")

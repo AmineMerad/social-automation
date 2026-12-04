@@ -22,6 +22,19 @@ async def lifespan(app: FastAPI):
     from core import db
     db.init_db()
     log.info("Database initialized")
+    # A run that is still 'running' at startup means its process died
+    # (server restart mid-run) — no thread is behind it anymore. Mark it.
+    from core import usage
+    from core import db as _db
+    with _db.Session() as s:
+        stale = s.query(_db.DiscoveryRun).filter(_db.DiscoveryRun.status == "running").all()
+        for run in stale:
+            run.status = "error"
+            run.finished_at = db.datetime.now(db.timezone.utc)
+            run.error = "server restarted while the run was in progress"
+        if stale:
+            s.commit()
+            log.warning(f"Marked {len(stale)} interrupted run(s) as errored at startup")
     yield
 
 

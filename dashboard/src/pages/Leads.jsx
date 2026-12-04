@@ -63,13 +63,11 @@ export default function Leads() {
   const startDiscovery = () => {
     setRunningJob(true);
     setError(null);
+    // the server owns the run: this returns immediately with a run_id,
+    // and the polling loop (already active) shows progress from the ledger
     api.discover(target)
-      .then((r) => {
-        const ev = r.data?.events || [];
-        alert(`Run finished:\n${ev.join('\n')}`);
-      })
       .catch((e) => setError(`Discovery: ${e.message}`))
-      .finally(() => { setRunningJob(false); load(); });
+      .finally(() => setRunningJob(false));
   };
 
   const clearStale = () => {
@@ -104,11 +102,12 @@ export default function Leads() {
             title="How many companies to research"
           />
           <button
-            disabled={runningJob || (runState?.runs_left_today ?? 1) <= 0}
+            disabled={runningJob || !!runState?.live_run || (runState?.runs_left_today ?? 1) <= 0}
             onClick={startDiscovery}
             className="bg-accent text-white rounded-lg px-4 py-2 text-sm font-medium hover:bg-accent/90 transition-colors disabled:opacity-50"
+            title={runState?.live_run ? 'A run is already in progress' : 'Research new companies'}
           >
-            {runningJob ? 'Agent running…' : 'Find new leads'}
+            {runningJob ? 'Starting…' : runState?.live_run ? 'Agent running…' : 'Find new leads'}
           </button>
           <button
             disabled={runningJob}
