@@ -75,6 +75,7 @@ EXCLUDE_DOMAINS = {
     "lever.co", "smartrecruiters.com", "ashbyhq.com", "bamboohr.com",
     "recruitee.com", "jobvite.com", "teamtailor.com", "personio.de",
     "workable.com", "jazzhr.com", "applytojob.com", "paylocity.com",
+    "governmentjobs.com", "neuvoo.ca", "talent.com", "jooble.org",
 }
 
 # Aggregators/feeds come in under many domains — these prefixes are never brands.
@@ -239,8 +240,11 @@ def discover_companies(limit: int | None = None) -> list[dict]:
             # require the page to talk in the company's own voice, or to be
             # a careers/jobs path on the company's domain
             if has_own_site_hint and (is_first_person or is_careers_url) and domain not in candidates:
+                name = (r.get("title") or domain).split("|")[0].split("–")[0].strip() or domain
+                if name.lower() in ("careers", "jobs", "home", "about us", "work with us"):
+                    continue  # generic title on an infra domain — not a brand
                 candidates[domain] = {
-                    "name": (r.get("title") or domain).split("|")[0].split("–")[0].strip() or domain,
+                    "name": name,
                     "website": f"https://{domain}",
                     "domain": domain,
                     "evidence_url": url,
