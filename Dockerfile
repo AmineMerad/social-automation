@@ -26,7 +26,7 @@ COPY core/ core/
 COPY agents/ agents/
 COPY api/ api/
 COPY integrations/ integrations/
-COPY platforms/ platforms/
+COPY orchestration/ orchestration/
 COPY evals/ evals/
 COPY main.py .
 COPY --from=dashboard /ui/dist dashboard/dist/
