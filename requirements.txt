@@ -3,30 +3,19 @@ python-dotenv==1.0.1
 pydantic==2.9.2
 pydantic-settings==2.6.1
 SQLAlchemy==2.0.36
-APScheduler==3.10.4
 rich==13.9.4
 typer>=0.15.0
 
 # AI — text
 groq==0.11.0
-
-# AI — images & video (Higgsfield)
-higgsfield-client>=0.1.0
-
-# Cloudflare R2 — cloud storage (boto3 S3-compatible)
-boto3>=1.35.0
-
-# Publishing — unified social API
-requests==2.32.3
 tenacity==9.0.0
-Pillow==11.0.0
+
+# Publishing — outbound HTTP integrations (Firecrawl, Resend, Cal.com)
+requests==2.32.3
 
 # Dashboard API server
 fastapi>=0.115.0
 uvicorn[standard]>=0.32.0
-python-multipart>=0.0.12
-
-
 
 # GTM orchestration (LangGraph) + tracing (LangSmith)
 langgraph>=0.4.0

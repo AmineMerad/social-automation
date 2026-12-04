@@ -11,7 +11,6 @@ __pycache__
 
 # Persistent state — mounted as volumes, not baked into image
 data/*
-assets/*
 logs/*
 *.db
 *.session.json

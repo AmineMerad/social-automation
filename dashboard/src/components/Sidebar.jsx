@@ -28,6 +28,14 @@ const NAV = [
     ),
   },
   {
+    to: '/plans', label: 'Content',
+    icon: () => (
+      <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+        <path d="M12 20h9" /><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+      </svg>
+    ),
+  },
+  {
     to: '/calls', label: 'Calls',
     icon: () => (
       <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
@@ -49,13 +57,6 @@ const NAV = [
       </svg>
     ),
   },
-];
-
-const LEGACY_NAV = [
-  { to: '/posts', label: 'Posts' },
-  { to: '/plans', label: 'Plans' },
-  { to: '/assets', label: 'Assets' },
-  { to: '/platforms', label: 'Platforms' },
 ];
 
 export default function Sidebar() {
@@ -89,22 +90,19 @@ export default function Sidebar() {
           </NavLink>
         ))}
 
-        <div className="px-3 pt-5 pb-1 text-[10px] text-text-muted uppercase tracking-widest font-medium">Social · legacy</div>
-        {LEGACY_NAV.map(({ to, label }) => (
-          <NavLink
-            key={to}
-            to={to}
-            className={({ isActive }) =>
-              `flex items-center px-3 py-2 rounded-lg text-sm transition-all duration-150 ${
-                isActive
-                  ? 'bg-surface-2 text-text font-medium'
-                  : 'text-text-muted hover:text-text-dim hover:bg-surface-2'
-              }`
-            }
-          >
-            {label}
-          </NavLink>
-        ))}
+        <div className="px-3 pt-5 pb-1 text-[10px] text-text-muted uppercase tracking-widest font-medium">Content · Ledgerwise</div>
+        <NavLink
+          to="/plans"
+          className={({ isActive }) =>
+            `flex items-center px-3 py-2 rounded-lg text-sm transition-all duration-150 ${
+              isActive
+                ? 'bg-surface-2 text-text font-medium'
+                : 'text-text-muted hover:text-text-dim hover:bg-surface-2'
+            }`
+          }
+        >
+          Ideas &amp; votes
+        </NavLink>
       </nav>
 
       <div className="px-5 py-4 border-t border-border">
