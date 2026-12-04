@@ -218,6 +218,25 @@ class BookedCall(Base):
     lead = relationship("Lead")
 
 
+class DiscoveryRun(Base):
+    """Ledger of lead-discovery runs: rate-limit input + live-run state.
+
+    One row per run attempt. The row is created the moment a run starts
+    (status=running) and closed when it ends — that row IS the "agent is
+    live" signal the dashboard shows.
+    """
+    __tablename__ = "discovery_runs"
+
+    id = Column(Integer, primary_key=True)
+    kind = Column(String, default="discovery", index=True)
+    started_at = Column(DateTime, default=datetime.now(timezone.utc), index=True)
+    finished_at = Column(DateTime, nullable=True)
+    status = Column(String, default="running")  # running | done | error | refused
+    target = Column(Integer, default=30)
+    leads_created = Column(Integer, default=0)
+    error = Column(Text, nullable=True)
+
+
 class AgentEvent(Base):
     """Audit log: every agent decision, for review and debugging."""
     __tablename__ = "agent_events"

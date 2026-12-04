@@ -18,7 +18,9 @@ export default function Leads() {
   const [leads, setLeads] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [runningJob, setRunningJob] = useState(null);
+  const [runningJob, setRunningJob] = useState(false);
+  const [runState, setRunState] = useState(null);
+  const [target, setTarget] = useState(30);
 
   const status = searchParams.get('status') || '';
 
@@ -31,16 +33,37 @@ export default function Leads() {
   };
   useEffect(load, [status]);
 
-  const runJob = (name, fn, done) => {
-    setRunningJob(name);
+  // live-run state + budget, polled while a run is going
+  useEffect(() => {
+    let timer = null;
+    const poll = () => api.runState().then((r) => {
+      setRunState(r.data);
+      timer = setTimeout(poll, r.data.live_run ? 5000 : 20000);
+    }).catch(() => { timer = setTimeout(poll, 30000); });
+    poll();
+    return () => clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!runState?.live_run) load(); // a finished run means fresh leads to show
+  }, [runState?.live_run]);
+
+  const startDiscovery = () => {
+    setRunningJob(true);
     setError(null);
-    fn()
+    api.discover(target)
       .then((r) => {
-        done(r);
-        load();
+        const ev = r.data?.events || [];
+        alert(`Run finished:\n${ev.join('\n')}`);
       })
-      .catch((e) => setError(`${name} failed: ${e.message}`))
-      .finally(() => setRunningJob(null));
+      .catch((e) => setError(`Discovery: ${e.message}`))
+      .finally(() => { setRunningJob(false); load(); });
+  };
+
+  const clearStale = () => {
+    fetch('/api/leads/stale-run', { method: 'POST' })
+      .then(() => api.runState().then((r) => setRunState(r.data)))
+      .catch((e) => setError(`stale run: ${e.message}`));
   };
 
   const setFilter = (val) => {
@@ -49,6 +72,9 @@ export default function Leads() {
     setSearchParams(next);
   };
 
+  const budget = runState?.budget;
+  const budgetPct = budget ? Math.min(100, Math.round((budget.usage_usd / budget.limit_usd) * 100)) : null;
+
   return (
     <div className="p-8 max-w-[1400px]">
       <div className="flex items-center justify-between mb-6">
@@ -56,13 +82,21 @@ export default function Leads() {
           <h1 className="text-xl font-semibold tracking-tight">Leads</h1>
           <p className="text-text-dim text-sm mt-1">{leads.length} companies · {leads.filter((l) => l.fit_score >= 70).length} strong fits</p>
         </div>
-        <div className="flex gap-2">
-          <button
+        <div className="flex gap-2 items-center">
+          <input
+            type="number" min="1" max="100"
+            value={target}
+            onChange={(e) => setTarget(Math.max(1, parseInt(e.target.value) || 1))}
             disabled={runningJob}
-            onClick={() => runJob('Discovery', () => api.discover(10), (r) => alert(`Researched ${r.data.length} new companies`))}
+            className="w-20 bg-surface border border-border rounded-lg px-3 py-2 text-sm text-text outline-none focus:border-accent transition-colors disabled:opacity-50"
+            title="How many companies to research"
+          />
+          <button
+            disabled={runningJob || (runState?.runs_left_today ?? 1) <= 0}
+            onClick={startDiscovery}
             className="bg-accent text-white rounded-lg px-4 py-2 text-sm font-medium hover:bg-accent/90 transition-colors disabled:opacity-50"
           >
-            {runningJob === 'Discovery' ? 'Researching… (this takes a while)' : 'Find new leads'}
+            {runningJob ? 'Agent running…' : 'Find new leads'}
           </button>
           <button
             disabled={runningJob}
@@ -80,6 +114,47 @@ export default function Leads() {
           </button>
         </div>
       </div>
+
+      {runState && (
+        <div className="mb-6 bg-surface border border-border rounded-xl p-4">
+          {runState.live_run ? (
+            <div className="flex items-center gap-3 text-sm">
+              <span className="relative flex h-2.5 w-2.5">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green opacity-60"></span>
+                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-green"></span>
+              </span>
+              <span className="text-text">Agent live: researching up to {runState.live_run.target} companies</span>
+              <span className="text-text-muted text-[12px]">started {new Date(runState.live_run.started_at).toLocaleTimeString()}</span>
+              <span className="text-text-dim text-[12px]">· new leads appear below as they're researched</span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-4 text-[12px] flex-wrap">
+              <span className="text-text-dim">
+                Daily allowance: <span className="text-text">{runState.runs_left_today}</span> of {runState.max_runs_per_day} runs left
+              </span>
+              {budget && (
+                <span className="text-text-dim flex items-center gap-2">
+                  Apify credit: <span className={budgetPct >= 70 ? 'text-yellow' : 'text-text'}>${budget.usage_usd.toFixed(2)}</span> of ${budget.limit_usd.toFixed(2)}
+                  <span className="w-28 h-1.5 bg-surface-2 rounded overflow-hidden inline-block">
+                    <span className={`h-full ${budgetPct >= 70 ? 'bg-yellow' : 'bg-green'}`} style={{ width: `${budgetPct}%` }}></span>
+                  </span>
+                  <span className="text-text-muted">resets {budget.cycle_end?.slice(0, 10)}</span>
+                </span>
+              )}
+              {runState.last_run && (
+                <span className="text-text-muted ml-auto">
+                  Last run: {runState.last_run.status}, {runState.last_run.leads_created} leads · {runState.last_run.finished_at ? new Date(runState.last_run.finished_at).toLocaleTimeString() : ''}
+                </span>
+              )}
+              {runState.last_run?.status === 'error' && !runState.live_run && (
+                <button onClick={clearStale} className="text-[11px] text-accent hover:underline" title="Mark a crashed run as finished (crash recovery)">
+                  last run errored — clear it
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="flex gap-1.5 mb-6 flex-wrap">
         {STATUS_FILTERS.map(([val, label]) => (
@@ -105,7 +180,7 @@ export default function Leads() {
         </div>
       ) : leads.length === 0 ? (
         <div className="text-center py-24 text-text-dim text-sm">
-          No leads here yet — hit “Find new leads” to research real companies.
+          No leads here yet — set a target and hit “Find new leads” to research real companies.
         </div>
       ) : (
         <div className="bg-surface border border-border rounded-xl overflow-hidden">

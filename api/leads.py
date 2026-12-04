@@ -95,14 +95,46 @@ class RunDiscoveryRequest(BaseModel):
     target: int = 30
 
 
+@router.get("/run-state")
+def get_run_state():
+    """Live-run indicator + daily allowance + Apify budget for the dashboard."""
+    from core import usage
+    state = usage.run_state()
+    state["budget"] = usage._apify_budget()
+    state["soft_budget_usd"] = __import__("core.config", fromlist=["settings"]).settings.discovery_soft_budget_usd
+    return {"data": state}
+
+
+@router.post("/stale-run")
+def clear_stale_run():
+    """Crash recovery: mark a 'running' row with no live process as errored."""
+    from core import usage
+    cleared = usage.force_clear_live_run()
+    return {"data": {"cleared": cleared}}
+
+
 @router.post("/discover")
 def run_discovery(req: RunDiscoveryRequest):
     """Runs the LangGraph lead pipeline: discover -> research -> qualify -> draft.
 
     Ends at the human review gate; nothing sends from here.
+    Rate-limited: one live run at a time, max runs/day, Apify soft budget.
     """
+    from core import usage
+    from fastapi import HTTPException as _HE
+
+    allowed, reason, _state = usage.check_discovery_allowed()
+    if not allowed:
+        raise _HE(429, reason)
+
+    run = usage.start_run("discovery", req.target)
     from orchestration import gtm
     result = gtm.run_goal("find leads", target=req.target)
+    leads_created = result.get("researched", 0) or 0
+    if result.get("errors"):
+        usage.finish_run(run.id, "error", leads_created, "; ".join(result["errors"]))
+        raise _HE(500, f"pipeline errors: {result['errors']}")
+    usage.finish_run(run.id, "done", leads_created)
     return {"data": result}
 
 

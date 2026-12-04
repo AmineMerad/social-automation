@@ -41,6 +41,8 @@ export const api = {
     return request(`/leads?${q}`);
   },
 
+  runState: () => request('/leads/run-state'),
+
   lead: (id) => request(`/leads/${id}`),
 
   discover: (target = 30) => request('/leads/discover', { method: 'POST', body: JSON.stringify({ target }) }),

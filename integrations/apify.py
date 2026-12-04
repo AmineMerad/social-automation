@@ -33,6 +33,27 @@ class ApifyError(RuntimeError):
     pass
 
 
+def get_usage() -> dict:
+    """Your real Apify credit consumption — the honest budget number.
+
+    Returns {usage_usd, limit_usd, remaining_usd, cycle_end} or raises.
+    """
+    resp = requests.get(
+        f"{API_BASE}/users/me/limits", params={"token": _token()}, timeout=30)
+    if resp.status_code != 200:
+        raise ApifyError(f"Apify usage fetch {resp.status_code}: {resp.text[:200]}")
+    data = resp.json().get("data", {})
+    usage = data.get("current", {}).get("monthlyUsageUsd", 0)
+    limit = data.get("limits", {}).get("maxMonthlyUsageUsd", 0)
+    cycle = data.get("monthlyUsageCycle", {})
+    return {
+        "usage_usd": round(float(usage or 0), 2),
+        "limit_usd": round(float(limit or 0), 2),
+        "remaining_usd": round(float(limit or 0) - float(usage or 0), 2),
+        "cycle_end": cycle.get("endAt"),
+    }
+
+
 def is_configured() -> bool:
     return bool(settings.apify_api_token)
 

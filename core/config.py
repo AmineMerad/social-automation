@@ -56,6 +56,10 @@ class Settings(BaseSettings):
     leadgen_auto_send_replies: bool = True
     leadgen_confidence_threshold: float = 0.75
     leadgen_target_company_count: int = 40
+    # Research rate limits — the Apify free credit is the real constraint;
+    # these stop the platform before the money runs out, not after.
+    max_discovery_runs_per_day: int = 3
+    discovery_soft_budget_usd: float = 3.5  # of Apify's $5/month
 
     # Dashboard API — FastAPI server for frontend
     dashboard_api_key: str = ""
