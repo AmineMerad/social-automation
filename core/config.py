@@ -25,10 +25,12 @@ class Settings(BaseSettings):
     post_hour: int = 9
     post_minute: int = 0
 
-    # Research (Firecrawl search + scrape; free tier)
+    # Research — Apify (default) with Firecrawl fallback
+    # https://apify.com → Settings → API & Integrations → API token
+    apify_api_token: str = ""
+    research_backend: str = "apify"  # apify | firecrawl
     firecrawl_api_key: str = ""
     firecrawl_base_url: str = "https://api.firecrawl.dev/v1"
-
     # Outbound email (Resend)
     resend_api_key: str = ""
     # e.g. "Ledgerwise <amine@updates.ledgerwise.example>" — verified sending domain

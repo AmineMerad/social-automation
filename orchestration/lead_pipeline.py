@@ -28,25 +28,19 @@ def discover_node(state: GTMState) -> dict:
 
 
 def research_node(state: GTMState) -> dict:
-    created: list[int] = []
-    for cand in state.get("discovered", []):
-        if len(created) >= state.get("target", 30):
-            break
-        try:
-            lead = research.research_company(cand)
-        except Exception as e:  # noqa: BLE001 — one bad site shouldn't kill the run
-            log.warning(f"Research failed for {cand.get('website')}: {e}")
-            continue
-        if lead:
-            created.append(lead.id)
-    if not created:
+    try:
+        leads = research.research_companies(state.get("discovered", []),
+                                           target=state.get("target", 30))
+    except RuntimeError as e:
+        return {"action": "error", **fail(state, str(e))}
+    if not leads:
         return {
             "action": "done",
             **fail(state, "No companies could be researched (scrape/extraction failures?)"),
         }
     return {
-        "researched_ids": created,
-        **log_step(state, f"Researched {len(created)} companies with sourced facts"),
+        "researched_ids": [l.id for l in leads],
+        **log_step(state, f"Researched {len(leads)} companies with sourced facts"),
     }
 
 

@@ -7,7 +7,7 @@
 
 | Step | Tool | Why |
 |---|---|---|
-| Research (discovery + enrichment) | Firecrawl search + scrape | Free tier, returns source URLs natively — the "every fact needs a source" rule needs URLs, not just text |
+| Research (discovery + enrichment) | Apify: Google Search Scraper + Website Content Crawler | Started with Firecrawl (search + per-page scrape); moved discovery to Apify because organic search results are its core competence and the Website Content Crawler batch-crawls every candidate's pages in ONE run — fewer billable runs and faster than 80 individual scrapes. Firecrawl stays wired as a fallback backend (`RESEARCH_BACKEND=firecrawl`). Every source URL is preserved either way, which the "every fact needs a source" rule depends on |
 | Fact extraction from pages | Groq llama-3.3-70b | Free, fast, strict-JSON prompting worked well |
 | Qualification | Groq llama-3.3-70b, constrained to stored facts | Scoring must cite fact indices; unsourced reasons dropped in code |
 | First-email writing | Groq llama-3.3-70b + grounding check in code | Draft claims map to fact ids; regex gate blocks price language |
@@ -76,7 +76,7 @@ Final numbers: <!-- TODO: fill from evals/results.json -->
 ## What it costs to run
 
 - Groq: $0 (free tier — a full 30-lead research + draft run uses far below the daily limits)
-- Firecrawl: $0 (free tier, ~500 scrape credits)
+- Apify: $0 to start ($5 free platform credit per month; one discovery run + one batch crawl per 30-40 companies fits well inside it)
 - Resend: $0 (free tier: 100 emails/day, 3,000/month — plenty for the demo window)
 - Cal.com: $0 (free plan)
 - Railway: hobby plan, ~$5/mo for the container + volume

@@ -1,11 +1,17 @@
 """Lead research — discover real companies, enrich them with sourced facts.
 
-Phase 1 discovery: Firecrawl search over signal queries (funding, finance
+Phase 1 discovery: web search over signal queries (funding, finance
 hiring, channel growth). An LLM extracts candidate companies from the
-results, each with the article/page that mentions them.
+results, each with the page that mentions them.
 
-Phase 2 enrichment: scrape the company's own site and extract facts with
-direct quotes. A fact is only stored with its source URL — no source, no fact.
+Phase 2 enrichment: batch-scrape the companies' own sites (one crawl run
+for all candidates on the Apify backend), extract facts with direct
+quotes. A fact is only stored with its source URL — no source, no fact.
+
+Backends (`RESEARCH_BACKEND`):
+  apify     — default. Google Search Scraper + Website Content Crawler,
+              batched into few actor runs.
+  firecrawl — fallback: /search + per-page scrape.
 """
 from __future__ import annotations
 
@@ -19,7 +25,8 @@ from sqlalchemy import func
 
 from core import db, llm
 from core.config import settings
-from integrations import firecrawl
+from core import ledgerwise  # noqa: F401 — context import keeps prompts consistent
+from integrations import apify, firecrawl
 
 log = logging.getLogger(__name__)
 
@@ -67,6 +74,22 @@ Page URL: {url}
 Page text:
 {markdown}"""
 
+DISCOVERY_EXTRACTION_PROMPT = """You extract real companies from search results.
+Respond ONLY with JSON.
+
+From these search results, list actual COMPANIES (not news sites, not
+aggregators, not LinkedIn/Crunchbase pages) that look like US e-commerce or
+DTC brands selling physical products online. Skip publishers, service
+providers and agencies. For each: the company name, its own website (best
+guess domain from the result or snippet), the result URL that mentions it,
+and a short quote from that snippet about them.
+
+Respond ONLY with JSON:
+{{"companies": [{{"name": "...", "website": "https://...", "evidence_url": "...", "evidence_quote": "..."}}]}}
+
+Search results:
+{digest}"""
+
 
 def _domain_from_url(url: str) -> str:
     host = urlparse(url).netloc.lower()
@@ -83,84 +106,128 @@ def _llm_json(messages: list[dict]) -> dict:
     return {}
 
 
+# ── backend dispatch ─────────────────────────────────────────────────
+
+def _search(queries: list[str], per_query_limit: int = 8) -> list[list[dict]]:
+    if settings.research_backend == "apify":
+        return apify.search_many(queries, per_query_limit=per_query_limit)
+    return [firecrawl.search(q, limit=per_query_limit) for q in queries]
+
+
+def _scrape_pages(urls: list[str]) -> dict[str, dict]:
+    """{url: {url, title, markdown}} for every page that yielded text."""
+    if not urls:
+        return {}
+    if settings.research_backend == "apify":
+        return apify.scrape_many(urls)
+    pages = {}
+    for url in urls:
+        page = firecrawl.scrape_with_retry(url)
+        if page and len(page.get("markdown", "")) >= 80:
+            pages[url] = page
+    return pages
+
+
+# ── phase 1: discovery ───────────────────────────────────────────────
+
 def discover_companies(limit: int | None = None) -> list[dict]:
-    """Phase 1: search → extract candidate companies with evidence links.
+    """Search → extract candidate companies with evidence links.
 
     Returns [{name, website, evidence_url, evidence_quote, query}] deduped by domain.
     """
     limit = limit or settings.leadgen_target_company_count
+    queries = DISCOVERY_QUERIES[: max(4, min(len(DISCOVERY_QUERIES), limit // 3 + 2))]
+    try:
+        result_sets = _search(queries, per_query_limit=8)
+    except (apify.ApifyError, firecrawl.FirecrawlError) as e:
+        raise RuntimeError(f"Research backend ({settings.research_backend}) search failed: {e}") from e
+
+    digest = "\n".join(
+        f"- title: {r['title']}\n  url: {r['url']}\n  snippet: {r['description'][:400]}"
+        for results in result_sets for r in results if r.get("url")
+    )
+    if not digest:
+        log.warning("Search returned no results for any discovery query")
+        return []
+
+    extraction = _llm_json([
+        {"role": "system", "content": "You extract real companies from search results. Respond ONLY with JSON."},
+        {"role": "user", "content": DISCOVERY_EXTRACTION_PROMPT.format(digest=digest[:12000])},
+    ])
+
     candidates: dict[str, dict] = {}
-
-    for query in DISCOVERY_QUERIES:
-        if len(candidates) >= limit:
-            break
-        try:
-            results = firecrawl.search(query, limit=8)
-        except firecrawl.FirecrawlError as e:
-            log.warning(f"search failed: {e}")
+    for c in extraction.get("companies", []):
+        website = (c.get("website") or "").strip()
+        domain = _domain_from_url(website) if website else ""
+        if not domain or domain in EXCLUDE_DOMAINS or not re.match(r"^[a-z0-9.-]+\.[a-z]{2,}$", domain):
             continue
-        if not results:
-            continue
-        # feed compact search results to the LLM for candidate extraction
-        digest = "\n".join(
-            f"- title: {r['title']}\n  url: {r['url']}\n  snippet: {r['description'][:400]}"
-            for r in results
-        )
-        extraction = _llm_json([
-            {"role": "system", "content":
-                "You extract real companies from search results. Respond ONLY with JSON."},
-            {"role": "user", "content":
-                'From these search results, list actual COMPANIES (not news sites, not '
-                'aggregators, not LinkedIn/Crunchbase pages) that look like US e-commerce '
-                'or DTC brands selling physical products online. Skip anything that is a '
-                'publisher, service provider or agency. For each: the company name, its '
-                'own website (best guess domain from the result or snippet), the result '
-                'URL that mentions it, and a short quote from that snippet about them.\n'
-                'Respond ONLY with JSON: {"companies": [{"name": "...", "website": '
-                '"https://...", "evidence_url": "...", "evidence_quote": "..."}]}\n\n'
-                f"Search results:\n{digest}"},
-        ])
-        for c in extraction.get("companies", []):
-            website = (c.get("website") or "").strip()
-            domain = _domain_from_url(website) if website else ""
-            if not domain or domain in EXCLUDE_DOMAINS or not re.match(r"^[a-z0-9.-]+\.[a-z]{2,}$", domain):
-                continue
-            if domain not in candidates:
-                candidates[domain] = {
-                    "name": (c.get("name") or domain).strip(),
-                    "website": f"https://{domain}",
-                    "evidence_url": c.get("evidence_url") or "",
-                    "evidence_quote": c.get("evidence_quote") or "",
-                    "query": query,
-                }
+        if domain not in candidates:
+            candidates[domain] = {
+                "name": (c.get("name") or domain).strip(),
+                "website": f"https://{domain}",
+                "evidence_url": c.get("evidence_url") or "",
+                "evidence_quote": c.get("evidence_quote") or "",
+                "query": "",
+            }
 
-    log.info(f"Discovery: {len(candidates)} unique candidate companies")
+    log.info(f"Discovery: {len(candidates)} unique candidate companies "
+             f"(backend={settings.research_backend}, {len(queries)} queries, one run)")
     return list(candidates.values())[:limit]
 
 
-def research_company(candidate: dict) -> db.Lead | None:
-    """Phase 2: scrape the company's site, extract sourced facts, store a Lead."""
-    domain = _domain_from_url(candidate["website"])
-    existing = (
-        db.Session().query(db.Lead).filter(func.lower(db.Lead.domain) == domain).first()
-    )
-    if existing:
-        return existing  # already researched
+# ── phase 2: enrichment ──────────────────────────────────────────────
 
+def _candidate_pages(candidate: dict) -> list[str]:
+    return [candidate["website"], f"{candidate['website']}/about"]
+
+
+def research_companies(candidates: list[dict], target: int | None = None) -> list[db.Lead]:
+    """Batch-research candidates: one scrape run for all pages, then per-company
+    LLM fact extraction. Returns the created Leads (existing ones are skipped)."""
+    target = target or settings.leadgen_target_company_count
+
+    # skip already-researched domains
+    todo: list[dict] = []
+    with db.Session() as s:
+        known = {d.lower() for (d,) in s.query(db.Lead.domain).all()}
+    for cand in candidates:
+        domain = _domain_from_url(cand["website"])
+        if domain and domain not in known and len(todo) < target + 10:
+            todo.append(cand)
+
+    if not todo:
+        log.info("No new candidates to research")
+        return []
+
+    all_pages = [u for cand in todo for u in _candidate_pages(cand)]
+    log.info(f"Batch-scraping {len(all_pages)} pages for {len(todo)} candidates "
+             f"(backend={settings.research_backend})")
+    try:
+        scraped = _scrape_pages(all_pages)
+    except (apify.ApifyError, firecrawl.FirecrawlError) as e:
+        raise RuntimeError(f"Research backend ({settings.research_backend}) scrape failed: {e}") from e
+    log.info(f"Scrape returned text for {len(scraped)}/{len(all_pages)} pages")
+
+    created: list[db.Lead] = []
+    for cand in todo:
+        if len(created) >= target:
+            break
+        lead = _research_one(cand, scraped)
+        if lead:
+            created.append(lead)
+    log.info(f"Research done: {len(created)} leads with sourced facts")
+    return created
+
+
+def _research_one(candidate: dict, scraped: dict[str, dict]) -> db.Lead | None:
+    domain = _domain_from_url(candidate["website"])
     facts: list[dict] = []
     company_name = candidate["name"]
     contact_person = None
 
-    pages_to_scrape = [candidate["website"], f"{candidate['website']}/about"]
-    seen_urls: set[str] = set()
-    for url in pages_to_scrape:
-        if url in seen_urls:
-            continue
-        seen_urls.add(url)
-        page = firecrawl.scrape_with_retry(url)
-        if not page or len(page.get("markdown", "")) < 80:
-            continue
-        if not page["title"] and not page["markdown"]:
+    for url in _candidate_pages(candidate):
+        page = scraped.get(url)
+        if not page:
             continue
         extraction = _llm_json([
             {"role": "system", "content": "You extract facts from web pages. Respond ONLY with JSON."},
@@ -195,7 +262,7 @@ def research_company(candidate: dict) -> db.Lead | None:
             website_url=candidate["website"],
             contact_name=(contact_person or {}).get("name"),
             contact_title=(contact_person or {}).get("title"),
-            source_of_truth=candidate.get("evidence_url") or candidate.get("query"),
+            source_of_truth=candidate.get("evidence_url") or "web-search",
             facts_json=json.dumps(facts),
             status="researched",
         )
@@ -204,23 +271,20 @@ def research_company(candidate: dict) -> db.Lead | None:
         s.refresh(lead)
         db.log_agent_event(
             "research", lead_id=lead.id,
-            summary=f"Researched {company_name}: {len(facts)} facts from {len(seen_urls)} pages",
+            summary=f"Researched {company_name}: {len(facts)} facts "
+                    f"({settings.research_backend} backend)",
             detail={"facts": [f["fact"] for f in facts]},
         )
         return lead
 
 
+def research_company(candidate: dict) -> db.Lead | None:
+    """Single-company path (kept for targeted one-off research)."""
+    return research_companies([candidate], target=1)
+
+
 def run_discovery_pipeline(target: int | None = None) -> list[db.Lead]:
-    """Full run: discover candidates, research each, return created leads."""
+    """Full run: discover candidates, research them in one batch."""
     target = target or settings.leadgen_target_company_count
-    candidates = discover_companies(target + 10)  # buffer for extraction misses
-    created: list[db.Lead] = []
-    for i, cand in enumerate(candidates):
-        if len(created) >= target:
-            break
-        log.info(f"Researching {i + 1}/{len(candidates)}: {cand['website']}")
-        lead = research_company(cand)
-        if lead:
-            created.append(lead)
-    log.info(f"Pipeline done: {len(created)} leads researched")
-    return created
+    candidates = discover_companies(target + 10)
+    return research_companies(candidates, target=target)

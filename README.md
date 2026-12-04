@@ -12,9 +12,11 @@ traced with LangSmith when enabled.
 ## The pipeline
 
 ```
-1. RESEARCH   Firecrawl search over ICP signals (funding, finance hiring,
-              channel growth) → candidates extracted → their sites scraped.
-              Every fact stored carries its source URL + verbatim quote.
+1. RESEARCH   Web search over ICP signals (funding, finance hiring,
+              channel growth) → candidates extracted → their sites
+              batch-crawled (Apify, one run for all pages; Firecrawl
+              fallback). Every fact stored carries its source URL +
+              verbatim quote.
 
 2. QUALIFY    Score 0-100. Every reason cites a research fact (source + quote).
               Unsourced reasons are dropped in code.
@@ -50,7 +52,7 @@ traced with LangSmith when enabled.
 ## Stack
 
 - **Text LLM:** Groq (llama-3.3-70b) — free tier
-- **Research:** Firecrawl search + scrape — free tier, gives source URLs
+- **Research:** Apify (Google Search Scraper + Website Content Crawler) — one actor run per phase, batched; Firecrawl kept as a fallback backend
 - **Email:** Resend (send + inbound webhook)
 - **Booking:** Cal.com API v2 (free)
 - **Backend:** FastAPI + SQLAlchemy/SQLite
@@ -104,7 +106,7 @@ cd dashboard && npm install && npm run dev          # dev UI on :5173
 | Key | Where |
 |---|---|
 | `GROQ_API_KEY` | console.groq.com |
-| `FIRECRAWL_API_KEY` | firecrawl.dev |
+| `APIFY_API_TOKEN` | apify.com → Settings → API & Integrations |
 | `RESEND_API_KEY` + `RESEND_FROM` | resend.com (verified sender) |
 | `RESEND_WEBHOOK_SECRET` | Resend → Webhooks → signing secret |
 | `CALCOM_API_KEY` + `CALCOM_EVENT_TYPE_ID` | cal.com → Settings → Developer |
@@ -136,7 +138,7 @@ python -m evals.run_evals --agent           # run the reply eval set
 ```
 core/           config, db, llm, rules, research, qualify, outreach, ledgerwise context
 agents/         reply agent (classification, rules, booking, handoff)
-integrations/   firecrawl, resend, calcom clients
+integrations/   apify, firecrawl (fallback), resend, calcom clients
 api/            FastAPI: leads, drafts, threads, calls, webhooks
 dashboard/      React UI (Leads / Email review / Inbox / Calls)
 evals/          rule + agent eval harness
