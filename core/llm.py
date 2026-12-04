@@ -26,9 +26,9 @@ def client() -> Groq:
     return _client
 
 
-# Models on Groq free tier (as of 2026): llama-3.3-70b, llama-3.1-8b-instant
-DEFAULT_MODEL = "llama-3.3-70b-versatile"
-FAST_MODEL = "llama-3.1-8b-instant"
+# Models on Groq free tier (2026 lineup — llama-3.3 was retired)
+DEFAULT_MODEL = "openai/gpt-oss-120b"
+FAST_MODEL = "openai/gpt-oss-20b"
 
 
 def _openrouter_client():
