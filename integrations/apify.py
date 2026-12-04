@@ -1,9 +1,13 @@
 """Apify client — the research backend.
 
-Two actors do all the work:
-  - apify/google-search-scraper  → discovery (organic results with URLs)
+Two actors do all the work (schemas verified against the store, 2026-12):
+  - apify/google-search-scraper  → discovery (organic results with URLs).
+    Input: `queries` is a NEWLINE-SEPARATED STRING; output: one dataset
+    item per SERP page with searchQuery.term + organicResults[].
+    Pricing: pay-per-event, ~$1.80 per 1,000 result pages.
   - apify/website-content-crawler → enrichment (batch-crawls many company
-    pages in ONE run and returns text per URL)
+    pages in ONE run and returns text/markdown per URL). Pay-per-compute,
+    ~$0.2-$5 per 1,000 pages depending on crawler type.
 
 Runs use the async run API with polling (a crawl of dozens of pages can
 take minutes; run-sync would gamble on a single long request).
@@ -80,7 +84,7 @@ def _run_actor(actor_id: str, run_input: dict, timeout_s: int = 420) -> list[dic
     return items_resp.json()
 
 
-def search(query: str, limit: int = 8) -> list[dict]:
+def search(query: str, limit: int = 10) -> list[dict]:
     """One organic search query. Returns [{title, url, description}].
 
     Runs its own actor invocation; callers should batch queries into
@@ -89,36 +93,44 @@ def search(query: str, limit: int = 8) -> list[dict]:
     return search_many([query], per_query_limit=limit)[0]
 
 
-def search_many(queries: list[str], per_query_limit: int = 8) -> list[list[dict]]:
+def search_many(queries: list[str], per_query_limit: int = 10) -> list[list[dict]]:
     """Several queries in ONE actor run → one billable run, less credit burned.
 
+    Input schema: `queries` is a newline-separated STRING; `maxPagesPerQuery`
+    1 → one SERP page per query; `resultsPerPage` min 10.
+    Output: one dataset item per SERP page:
+      {"searchQuery": {"term": "..."}, "organicResults": [{title, url, description}]}
     Returns a list of result-lists, aligned with the input queries.
     """
+    per_query_limit = max(10, min(per_query_limit, 100))
     run_input = {
-        "queries": queries,
-        "maxPages": 1,
+        "queries": "\n".join(queries),
+        "maxPagesPerQuery": 1,
         "resultsPerPage": per_query_limit,
+        "countryCode": "us",
+        "languageCode": "en",
+        "maxConcurrency": 5,
     }
     items = _run_actor(SEARCH_ACTOR, run_input)
 
     buckets: list[list[dict]] = [[] for _ in queries]
-    q_lookup = {}
-    for q in queries:
-        q_lookup[q.lower()] = q
     for item in items:
-        # actor output variants: some versions emit one item per query with
-        # nested organicResults, some emit flat rows with searchQuery
-        if "organicResults" in item and isinstance(item["organicResults"], list):
-            matched = _match_bucket(item.get("searchQuery"), queries, buckets)
-            for r in item["organicResults"][:per_query_limit]:
-                matched.append({
+        # searchQuery is an object with .term (string fallback for safety)
+        sq = item.get("searchQuery")
+        term = sq.get("term") if isinstance(sq, dict) else sq
+        results = item.get("organicResults") or []
+        if results:
+            bucket = _match_bucket(term, queries, buckets)
+            for r in results:
+                bucket.append({
                     "title": r.get("title") or "",
                     "url": r.get("url") or "",
                     "description": r.get("description") or "",
                 })
-        else:
-            matched = _match_bucket(item.get("searchQuery") or item.get("query"), queries, buckets)
-            matched.append({
+        elif item.get("url"):
+            # flat-row fallback (some export views emit one row per result)
+            bucket = _match_bucket(term, queries, buckets)
+            bucket.append({
                 "title": item.get("title") or "",
                 "url": item.get("url") or "",
                 "description": item.get("description") or "",
@@ -129,7 +141,7 @@ def search_many(queries: list[str], per_query_limit: int = 8) -> list[list[dict]
 def _match_bucket(search_query: str | None, queries: list[str], buckets: list[list]) -> list[dict]:
     if not search_query:
         return buckets[0] if len(buckets) == 1 else []
-    sq = search_query.lower()
+    sq = str(search_query).lower()
     for i, q in enumerate(queries):
         if q.lower() in sq or sq in q.lower():
             return buckets[i]
@@ -139,29 +151,33 @@ def _match_bucket(search_query: str | None, queries: list[str], buckets: list[li
 def scrape_many(urls: list[str], max_pages: int = 100) -> dict[str, dict]:
     """Batch-crawl pages in ONE actor run.
 
+    Input schema: startUrls as [{url}]; maxCrawlDepth 0 = exactly these
+    pages; crawlerType playwright:adaptive (browser for dynamic pages,
+    raw HTTP for static — the recommended, cheapest-reliable option);
+    saveMarkdown on. Output items: {url, text, markdown, metadata:{title}}.
     Returns {url: {url, title, markdown}} for pages that produced text.
     """
     if not urls:
         return {}
     run_input = {
         "startUrls": [{"url": u} for u in urls],
+        "maxCrawlDepth": 0,               # exactly these pages, nothing deeper
         "maxCrawlPages": max(max_pages, len(urls)),
-        "maxCrawlDepth": 0,          # exactly these pages, nothing deeper
-        "maxRequestRetries": 2,
-        "crawlerType": "playwright:firefox",
+        "crawlerType": "playwright:adaptive",
         "saveMarkdown": True,
+        "maxRequestRetries": 2,
     }
     items = _run_actor(CRAWL_ACTOR, run_input, timeout_s=600)
 
     pages: dict[str, dict] = {}
     for item in items:
         url = item.get("url") or ""
-        text = item.get("text") or item.get("markdown") or ""
+        text = item.get("markdown") or item.get("text") or ""
         if not url or len(text) < 80:
             continue
         pages[url] = {
             "url": url,
-            "title": (item.get("metadata", {}) or {}).get("title") or item.get("title") or url,
+            "title": (item.get("metadata", {}) or {}).get("title") or url,
             "markdown": text[:20000],
         }
     return pages
