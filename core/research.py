@@ -69,10 +69,24 @@ EXCLUDE_DOMAINS = {
     # job boards
     "ziprecruiter.com", "getonbrd.com", "weworkremotely.com", "remoteok.com",
     "builtin.com", "angel.co", "wellfound.com", "upwork.com", "fiverr.com",
+    # ATS / recruiting platforms — company hiring pages hosted here are
+    # applicants' portals, not the company's own site
+    "peopleforce.io", "workday.com", "myworkdayjobs.com", "greenhouse.io",
+    "lever.co", "smartrecruiters.com", "ashbyhq.com", "bamboohr.com",
+    "recruitee.com", "jobvite.com", "teamtailor.com", "personio.de",
+    "workable.com", "jazzhr.com", "applytojob.com", "paylocity.com",
 }
 
 # Aggregators/feeds come in under many domains — these prefixes are never brands.
-NON_BRAND_PREFIXES = ("news.", "feeds.", "rss.", "press.", "amp.")
+NON_BRAND_PREFIXES = ("news.", "feeds.", "rss.", "press.", "amp.", "ge.", "www.",
+                      "jobs.", "careers.", "blog.", "careers-", "jobs-")
+
+
+def _is_excluded_domain(domain: str) -> bool:
+    """Suffix match handles subdomains: ge.linkedin.com → linkedin.com excluded."""
+    if domain in EXCLUDE_DOMAINS:
+        return True
+    return any(domain.endswith("." + d) for d in EXCLUDE_DOMAINS)
 
 FACT_EXTRACTION_PROMPT = """You are a research analyst. Below is the text of a company's
 website page, followed by its URL. Extract factual statements about the company
@@ -185,7 +199,7 @@ def discover_companies(limit: int | None = None) -> list[dict]:
     limit = limit or settings.leadgen_target_company_count
     queries = DISCOVERY_QUERIES[: max(4, min(len(DISCOVERY_QUERIES), limit // 3 + 2))]
     try:
-        result_sets = _search(queries, per_query_limit=10)
+        result_sets = _search(queries, per_query_limit=20)
     except (apify.ApifyError, firecrawl.FirecrawlError) as e:
         raise RuntimeError(f"Research backend ({settings.research_backend}) search failed: {e}") from e
 
@@ -213,7 +227,7 @@ def discover_companies(limit: int | None = None) -> list[dict]:
         for r in results:
             url = r.get("url") or ""
             domain = _domain_from_url(url)
-            if not domain or domain in EXCLUDE_DOMAINS or not re.match(r"^[a-z0-9.-]+\.[a-z]{2,}$", domain):
+            if not domain or _is_excluded_domain(domain) or not re.match(r"^[a-z0-9.-]+\.[a-z]{2,}$", domain):
                 continue
             if domain.startswith(NON_BRAND_PREFIXES):
                 continue
@@ -244,7 +258,7 @@ def discover_companies(limit: int | None = None) -> list[dict]:
     for c in extraction.get("companies", []):
         website = _clean_website(c.get("website"))
         domain = _domain_from_url(website)
-        if not domain or domain in EXCLUDE_DOMAINS or not re.match(r"^[a-z0-9.-]+\.[a-z]{2,}$", domain):
+        if not domain or _is_excluded_domain(domain) or not re.match(r"^[a-z0-9.-]+\.[a-z]{2,}$", domain):
             continue
         if domain not in candidates:
             candidates[domain] = {
