@@ -45,8 +45,10 @@ def _token() -> str:
 
 def _run_actor(actor_id: str, run_input: dict, timeout_s: int = 420) -> list[dict]:
     """Start an actor run and poll until it finishes. Returns dataset items."""
+    # named actor IDs use the tilde form in URLs: apify~actor-name
+    url_actor_id = actor_id.replace("/", "~")
     resp = requests.post(
-        f"{API_BASE}/acts/{actor_id}/runs",
+        f"{API_BASE}/acts/{url_actor_id}/runs",
         params={"token": _token()},
         json=run_input,
         timeout=60,
@@ -61,7 +63,7 @@ def _run_actor(actor_id: str, run_input: dict, timeout_s: int = 420) -> list[dic
     deadline = time.time() + timeout_s
     while time.time() < deadline:
         status_resp = requests.get(
-            f"{API_BASE}/runs/{run_id}", params={"token": _token()}, timeout=30)
+            f"{API_BASE}/actor-runs/{run_id}", params={"token": _token()}, timeout=30)
         if status_resp.status_code != 200:
             raise ApifyError(f"Apify run status {status_resp.status_code}")
         run = status_resp.json().get("data", {})
