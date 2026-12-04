@@ -70,20 +70,20 @@ const NAV = [
 
 export default function Sidebar() {
   return (
-    <aside className="fixed left-0 top-0 bottom-0 w-[220px] bg-surface border-r border-border flex flex-col z-10">
-      <div className="h-14 flex items-center gap-3 px-5 border-b border-border">
-        <span className="w-2 h-2 rounded-full bg-accent shadow-[0_0_6px_rgba(220,38,38,0.6)]" />
+    <aside className="fixed left-0 right-0 top-0 md:right-auto md:bottom-0 md:w-[220px] bg-surface border-b md:border-b-0 md:border-r border-border flex flex-col z-10">
+      <div className="h-14 shrink-0 flex items-center gap-3 px-5 border-b border-border">
+        <span className="w-2 h-2 rounded-full bg-accent shadow-[0_0_6px_rgba(185,79,59,0.35)]" />
         <span className="text-accent text-lg font-bold tracking-tight">Ledgerwise</span>
       </div>
 
-      <nav className="flex-1 py-4 px-2.5 space-y-0.5">
+      <nav className="flex md:flex-1 overflow-x-auto md:overflow-visible py-2 md:py-4 px-2.5 gap-1 md:block md:space-y-0.5">
         {NAV.map(({ to, label, icon: Icon }) => (
           <NavLink
             key={to}
             to={to}
             end={to === '/'}
             className={({ isActive }) =>
-              `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-all duration-150 ${
+              `flex shrink-0 items-center gap-2 md:gap-3 px-3 py-2 md:py-2.5 rounded-lg text-sm transition-all duration-150 ${
                 isActive
                   ? 'bg-accent/10 text-accent font-medium'
                   : 'text-text-dim hover:text-text hover:bg-surface-2'
@@ -92,18 +92,18 @@ export default function Sidebar() {
           >
             {({ isActive }) => (
               <>
-                <span className={isActive ? 'text-accent' : 'text-text-muted'}>{Icon(isActive)}</span>
+                <span className={`hidden md:inline-flex ${isActive ? 'text-accent' : 'text-text-muted'}`}>{Icon(isActive)}</span>
                 {label}
               </>
             )}
           </NavLink>
         ))}
 
-        <div className="px-3 pt-5 pb-1 text-[10px] text-text-muted uppercase tracking-widest font-medium">Content · Ledgerwise</div>
+        <div className="hidden md:block px-3 pt-5 pb-1 text-[10px] text-text-muted uppercase tracking-widest font-medium">Content · Ledgerwise</div>
         <NavLink
           to="/plans"
           className={({ isActive }) =>
-            `flex items-center px-3 py-2 rounded-lg text-sm transition-all duration-150 ${
+            `hidden md:flex items-center px-3 py-2 rounded-lg text-sm transition-all duration-150 ${
               isActive
                 ? 'bg-surface-2 text-text font-medium'
                 : 'text-text-muted hover:text-text-dim hover:bg-surface-2'
@@ -114,7 +114,7 @@ export default function Sidebar() {
         </NavLink>
       </nav>
 
-      <div className="px-5 py-4 border-t border-border">
+      <div className="hidden md:block px-5 py-4 border-t border-border">
         <div className="text-[10px] text-text-muted uppercase tracking-widest font-medium">AI sales agent</div>
         <div className="text-[10px] text-text-muted mt-0.5">API · :8000</div>
       </div>
