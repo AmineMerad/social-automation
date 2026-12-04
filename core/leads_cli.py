@@ -27,14 +27,36 @@ def discover(
     target: int = typer.Option(30, help="How many companies to research"),
 ):
     """Run the LangGraph lead pipeline: research -> qualify -> draft."""
+    from core import usage
     from orchestration import gtm
-    result = gtm.run_goal("find leads", target=target)
+    allowed, reason, _ = usage.check_discovery_allowed()
+    if not allowed:
+        console.print(f"✗ {reason}", style="red")
+        raise typer.Exit(1)
+    budget_before = usage._apify_budget()
+    run = usage.start_run("discovery", target)
+    result = gtm.run_goal("find leads", target=target, run_id=run.id)
+    funnel = {
+        "candidates": result.get("discovered", 0),
+        "researched": result.get("researched", 0),
+        "qualified": result.get("qualified", 0),
+        "drafted": result.get("drafted", 0),
+    }
+    if result["errors"]:
+        usage.finish_run(run.id, "error", result.get("researched", 0),
+                         "; ".join(result["errors"]), funnel=funnel,
+                         events=result.get("events", []),
+                         budget_before=budget_before,
+                         budget_after=usage._apify_budget())
+        console.print(f"✗ {result['errors']}", style="red")
+        raise typer.Exit(1)
+    usage.finish_run(run.id, "done", result.get("researched", 0), funnel=funnel,
+                     events=result.get("events", []),
+                     budget_before=budget_before,
+                     budget_after=usage._apify_budget())
     for e in result["events"]:
         console.print(f"  · {e}")
-    if result["errors"]:
-        console.print(f"✗ {result['errors']}", style="red")
-    else:
-        console.print(f"✓ {result['drafted']} drafts ready for review", style="green")
+    console.print(f"✓ {result['drafted']} drafts ready for review — run {run.id} in Run history", style="green")
 
 
 @leads_app.command("list")

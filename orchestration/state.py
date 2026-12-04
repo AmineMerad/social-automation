@@ -11,6 +11,7 @@ from typing import Any, TypedDict
 class GTMState(TypedDict, total=False):
     # routing
     goal: str
+    run_id: int | None              # ties the graph to its discovery_runs ledger row
 
     # lead pipeline
     target: int

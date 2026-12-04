@@ -6,6 +6,7 @@ import LeadDetail from './pages/LeadDetail';
 import Review from './pages/Review';
 import Conversations from './pages/Conversations';
 import Calls from './pages/Calls';
+import Runs from './pages/Runs';
 import Plans from './pages/Plans';
 import PlanDetail from './pages/PlanDetail';
 
@@ -20,6 +21,7 @@ export default function App() {
           <Route path="/review" element={<Review />} />
           <Route path="/conversations" element={<Conversations />} />
           <Route path="/calls" element={<Calls />} />
+          <Route path="/runs" element={<Runs />} />
           <Route path="/plans" element={<Plans />} />
           <Route path="/plans/:id" element={<PlanDetail />} />
         </Route>

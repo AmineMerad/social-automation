@@ -285,7 +285,8 @@ def _candidate_pages(candidate: dict) -> list[str]:
     return [candidate["website"], f"{candidate['website']}/about"]
 
 
-def research_companies(candidates: list[dict], target: int | None = None) -> list[db.Lead]:
+def research_companies(candidates: list[dict], target: int | None = None,
+                       run_id: int | None = None) -> list[db.Lead]:
     """Batch-research candidates: one scrape run for all pages, then per-company
     LLM fact extraction. Returns the created Leads (existing ones are skipped)."""
     target = target or settings.leadgen_target_company_count
@@ -316,7 +317,7 @@ def research_companies(candidates: list[dict], target: int | None = None) -> lis
     for cand in todo:
         if len(created) >= target:
             break
-        lead = _research_one(cand, scraped)
+        lead = _research_one(cand, scraped, run_id=run_id)
         if lead:
             created.append(lead)
     log.info(f"Research done: {len(created)} leads with sourced facts")
@@ -331,7 +332,8 @@ JUNK_FACT_RE = re.compile(
 )
 
 
-def _research_one(candidate: dict, scraped: dict[str, dict]) -> db.Lead | None:
+def _research_one(candidate: dict, scraped: dict[str, dict],
+                  run_id: int | None = None) -> db.Lead | None:
     domain = _domain_from_url(candidate["website"])
     facts: list[dict] = []
     company_name = candidate["name"]
@@ -379,6 +381,7 @@ def _research_one(candidate: dict, scraped: dict[str, dict]) -> db.Lead | None:
             source_of_truth=candidate.get("evidence_url") or "web-search",
             facts_json=json.dumps(facts),
             status="researched",
+            discovery_run_id=run_id,
         )
         s.add(lead)
         s.commit()

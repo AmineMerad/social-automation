@@ -32,7 +32,8 @@ def discover_node(state: GTMState) -> dict:
 def research_node(state: GTMState) -> dict:
     try:
         leads = research.research_companies(state.get("discovered", []),
-                                           target=state.get("target", 30))
+                                           target=state.get("target", 30),
+                                           run_id=state.get("run_id"))
     except RuntimeError as e:
         return {"action": "error", **fail(state, str(e))}
     if not leads:
@@ -95,7 +96,8 @@ def build_lead_graph():
     return g
 
 
-def run_lead_pipeline(target: int = 30) -> GTMState:
+def run_lead_pipeline(target: int = 30, run_id: int | None = None) -> GTMState:
     """Sync entry point used by the CLI and the API."""
     graph = build_lead_graph().compile()
-    return graph.invoke({"goal": "find and prepare leads", "target": target})
+    return graph.invoke({"goal": "find and prepare leads", "target": target,
+                         "run_id": run_id})

@@ -12,6 +12,7 @@ from api.threads import router as threads_router
 from api.calls import router as calls_router
 from api.webhooks import router as webhooks_router
 from api.drafts import router as drafts_router
+from api.runs import router as runs_router
 
 log = logging.getLogger(__name__)
 
@@ -48,6 +49,7 @@ def create_app() -> FastAPI:
     app.include_router(calls_router, prefix="/api")
     app.include_router(webhooks_router)  # webhooks at root — external services POST here
     app.include_router(drafts_router, prefix="/api")
+    app.include_router(runs_router, prefix="/api")
 
     @app.get("/api/health")
     def health():

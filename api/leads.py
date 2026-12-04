@@ -119,6 +119,8 @@ def run_discovery(req: RunDiscoveryRequest):
 
     Ends at the human review gate; nothing sends from here.
     Rate-limited: one live run at a time, max runs/day, Apify soft budget.
+    The run's full snapshot (funnel, events, budget deltas) lands in the
+    discovery_runs ledger for the Run history view.
     """
     from core import usage
     from fastapi import HTTPException as _HE
@@ -127,14 +129,28 @@ def run_discovery(req: RunDiscoveryRequest):
     if not allowed:
         raise _HE(429, reason)
 
+    budget_before = usage._apify_budget()
     run = usage.start_run("discovery", req.target)
     from orchestration import gtm
-    result = gtm.run_goal("find leads", target=req.target)
+    result = gtm.run_goal("find leads", target=req.target, run_id=run.id)
     leads_created = result.get("researched", 0) or 0
+    budget_after = usage._apify_budget()
+    funnel = {
+        "candidates": result.get("discovered", 0),
+        "researched": result.get("researched", 0),
+        "qualified": result.get("qualified", 0),
+        "drafted": result.get("drafted", 0),
+    }
     if result.get("errors"):
-        usage.finish_run(run.id, "error", leads_created, "; ".join(result["errors"]))
+        usage.finish_run(run.id, "error", leads_created,
+                         "; ".join(result["errors"]), funnel=funnel,
+                         events=result.get("events", []),
+                         budget_before=budget_before, budget_after=budget_after)
         raise _HE(500, f"pipeline errors: {result['errors']}")
-    usage.finish_run(run.id, "done", leads_created)
+    usage.finish_run(run.id, "done", leads_created, funnel=funnel,
+                     events=result.get("events", []),
+                     budget_before=budget_before, budget_after=budget_after)
+    result["run_id"] = run.id
     return {"data": result}
 
 

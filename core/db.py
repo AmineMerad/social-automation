@@ -115,9 +115,10 @@ class Lead(Base):
     # new → researching → qualified | disqualified → drafting
     # → awaiting_approval → approved → sent → in_conversation → booked
     # → needs_human → closed / unsubscribed
-    disqualification_note = Column(Text)
+    disqualification_note = Column(Text, nullable=True)
 
     source_of_truth = Column(String)  # how we found them (query / directory)
+    discovery_run_id = Column(Integer, nullable=True, index=True)  # which run found this lead
 
 
 class EmailDraft(Base):
@@ -223,7 +224,8 @@ class DiscoveryRun(Base):
 
     One row per run attempt. The row is created the moment a run starts
     (status=running) and closed when it ends — that row IS the "agent is
-    live" signal the dashboard shows.
+    live" signal the dashboard shows. On finish it stores the full
+    snapshot: funnel counts, event trail, budget before/after.
     """
     __tablename__ = "discovery_runs"
 
@@ -234,6 +236,14 @@ class DiscoveryRun(Base):
     status = Column(String, default="running")  # running | done | error | refused
     target = Column(Integer, default=30)
     leads_created = Column(Integer, default=0)
+
+    # snapshot of what the run found (the run-history view)
+    candidates_count = Column(Integer, default=0)
+    researched_count = Column(Integer, default=0)
+    qualified_count = Column(Integer, default=0)
+    drafted_count = Column(Integer, default=0)
+    events_json = Column(Text, default="[]")     # the pipeline's step log
+    summary_json = Column(Text, default="{}")    # budget before/after, errors
     error = Column(Text, nullable=True)
 
 
@@ -273,6 +283,24 @@ def _migrate_columns() -> None:
         existing = {r[1] for r in rows}
         if "offered_slots_json" not in existing:
             conn.execute(sa.text("ALTER TABLE email_messages ADD COLUMN offered_slots_json TEXT DEFAULT '[]'"))
+
+        rows = conn.execute(sa.text("PRAGMA table_info(discovery_runs)")).fetchall()
+        existing = {r[1] for r in rows}
+        for col, ddl in (
+            ("candidates_count", "ALTER TABLE discovery_runs ADD COLUMN candidates_count INTEGER DEFAULT 0"),
+            ("researched_count", "ALTER TABLE discovery_runs ADD COLUMN researched_count INTEGER DEFAULT 0"),
+            ("qualified_count", "ALTER TABLE discovery_runs ADD COLUMN qualified_count INTEGER DEFAULT 0"),
+            ("drafted_count", "ALTER TABLE discovery_runs ADD COLUMN drafted_count INTEGER DEFAULT 0"),
+            ("events_json", "ALTER TABLE discovery_runs ADD COLUMN events_json TEXT DEFAULT '[]'"),
+            ("summary_json", "ALTER TABLE discovery_runs ADD COLUMN summary_json TEXT DEFAULT '{}'"),
+        ):
+            if col not in existing:
+                conn.execute(sa.text(ddl))
+
+        rows = conn.execute(sa.text("PRAGMA table_info(leads)")).fetchall()
+        existing = {r[1] for r in rows}
+        if "discovery_run_id" not in existing:
+            conn.execute(sa.text("ALTER TABLE leads ADD COLUMN discovery_run_id INTEGER"))
         conn.commit()
 
 

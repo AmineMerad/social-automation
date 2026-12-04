@@ -95,7 +95,6 @@ pip install -r requirements.txt
 cp .env.example .env          # fill in the keys (see below)
 
 ./.venv/bin/python -m core.db                       # init database
-./.venv/bin/python -m core.demo_seed                # optional: demo data for the UI
 ./.venv/bin/uvicorn api.app:app --port 8000         # API + dashboard
 
 cd dashboard && npm install && npm run dev          # dev UI on :5173

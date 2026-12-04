@@ -61,6 +61,10 @@ def run_state() -> dict:
             "status": last.status,
             "target": last.target,
             "leads_created": last.leads_created,
+            "candidates": last.candidates_count,
+            "researched": last.researched_count,
+            "qualified": last.qualified_count,
+            "drafted": last.drafted_count,
             "started_at": str(last.started_at),
             "finished_at": str(last.finished_at) if last.finished_at else None,
             "error": last.error,
@@ -118,7 +122,17 @@ def start_run(kind: str, target: int) -> db.DiscoveryRun:
 
 
 def finish_run(run_id: int, status: str, leads_created: int = 0,
-               error: str | None = None) -> None:
+               error: str | None = None, funnel: dict | None = None,
+               events: list | None = None, budget_before: dict | None = None,
+               budget_after: dict | None = None) -> None:
+    """Close a run and store its snapshot: funnel, events, budget deltas."""
+    import json as _json
+    summary = {}
+    if budget_before:
+        summary["budget_before"] = budget_before
+    if budget_after:
+        summary["budget_after"] = budget_after
+    summary["funnel"] = funnel or {}
     with db.Session() as s:
         run = s.get(db.DiscoveryRun, run_id)
         if run:
@@ -126,6 +140,12 @@ def finish_run(run_id: int, status: str, leads_created: int = 0,
             run.finished_at = datetime.now(timezone.utc)
             run.leads_created = leads_created
             run.error = error
+            run.candidates_count = (funnel or {}).get("candidates", 0)
+            run.researched_count = (funnel or {}).get("researched", 0)
+            run.qualified_count = (funnel or {}).get("qualified", 0)
+            run.drafted_count = (funnel or {}).get("drafted", 0)
+            run.events_json = _json.dumps(events or [], default=str)
+            run.summary_json = _json.dumps(summary, default=str)
             s.commit()
 
 

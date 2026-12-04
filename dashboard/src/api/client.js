@@ -77,6 +77,8 @@ export const api = {
 
   bookedCalls: () => request('/calls'),
 
+  runs: () => request('/runs'),
+
   slots: () => request('/calls/slots'),
 
   bookCall: (threadId, start) => request('/calls/book', { method: 'POST', body: JSON.stringify({ thread_id: threadId, start }) }),

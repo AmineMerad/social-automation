@@ -5,7 +5,6 @@ help:
 	@echo "  make dev      - API (:8000) + dashboard (:5173) with one command"
 	@echo "  make check    - branch + CLI sanity check"
 	@echo "  make init     - initialise the database"
-	@echo "  make seed     - initialise + demo data for the UI"
 	@echo "  make evals    - run the eval harness (mock, no keys needed)"
 	@echo "  make gate     - eval gate + judge (mock)"
 	@echo "  make build    - production dashboard build"
@@ -28,9 +27,6 @@ check:
 
 init:
 	@./.venv/bin/python -m core.db
-
-seed: init
-	@./.venv/bin/python -m core.demo_seed
 
 evals:
 	@./.venv/bin/python evals/run_evals.py --agent --mock

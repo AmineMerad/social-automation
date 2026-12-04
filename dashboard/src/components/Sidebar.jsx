@@ -47,6 +47,15 @@ const NAV = [
     ),
   },
   {
+    to: '/runs', label: 'Run history',
+    icon: () => (
+      <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+        <circle cx="12" cy="12" r="10" />
+        <polyline points="12 6 12 12 16 14" />
+      </svg>
+    ),
+  },
+  {
     to: '/', label: 'Dashboard',
     icon: () => (
       <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">

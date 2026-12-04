@@ -12,17 +12,18 @@ from orchestration.reply_pipeline import run_reply_pipeline
 CAPABILITIES = ["leads", "reply", "content"]
 
 
-def run_goal(goal: str, target: int = 30) -> dict:
+def run_goal(goal: str, target: int = 30, run_id: int | None = None) -> dict:
     """Route a natural goal to a pipeline.
 
     "find 10 leads"          -> lead pipeline (research -> qualify -> draft)
     "propose content"        -> content pipeline (idea proposals for voting)
+    run_id ties the graph's results back to the discovery_runs ledger.
     """
     g = goal.lower()
 
     try:
         if any(w in g for w in ("lead", "prospect", "research", "outbound")):
-            state = run_lead_pipeline(target=target)
+            state = run_lead_pipeline(target=target, run_id=run_id)
             return _summary(state)
 
         if any(w in g for w in ("content", "post", "linkedin", "social")):
