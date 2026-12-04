@@ -153,33 +153,56 @@ def _match_bucket(search_query: str | None, queries: list[str], buckets: list[li
 def scrape_many(urls: list[str], max_pages: int = 100) -> dict[str, dict]:
     """Batch-crawl pages in ONE actor run.
 
+    Strategy: the adaptive crawler is fast and cheap but times out on slow
+    JS-heavy sites (the run still reports SUCCEEDED with zero pages). So:
+    adaptive first, then a Firefox-browser retry for exactly the URLs that
+    yielded nothing — the expensive path only where it's needed.
+
     Input schema: startUrls as [{url}]; maxCrawlDepth 0 = exactly these
-    pages; crawlerType playwright:adaptive (browser for dynamic pages,
-    raw HTTP for static — the recommended, cheapest-reliable option);
-    saveMarkdown on. Output items: {url, text, markdown, metadata:{title}}.
+    pages. Output items: {url, text, markdown, metadata:{title}}.
     Returns {url: {url, title, markdown}} for pages that produced text.
     """
     if not urls:
         return {}
-    run_input = {
+    base_input = {
         "startUrls": [{"url": u} for u in urls],
         "maxCrawlDepth": 0,               # exactly these pages, nothing deeper
         "maxCrawlPages": max(max_pages, len(urls)),
-        "crawlerType": "playwright:adaptive",
         "saveMarkdown": True,
         "maxRequestRetries": 2,
     }
-    items = _run_actor(CRAWL_ACTOR, run_input, timeout_s=600)
 
     pages: dict[str, dict] = {}
+    # pass 1: adaptive (cheap)
+    adaptive = dict(base_input, crawlerType="playwright:adaptive")
+    for item in _parse_crawl_items(_run_actor(CRAWL_ACTOR, adaptive, timeout_s=600)):
+        pages[item["url"]] = item
+    missing = [u for u in urls if u not in pages]
+
+    # pass 2: full browser retry for the pages adaptive couldn't load
+    if missing:
+        log.warning(f"Adaptive crawl missed {len(missing)}/{len(urls)} pages "
+                    f"(slow/blocked sites) — retrying with playwright:firefox: {missing[:5]}")
+        firefox = dict(base_input, crawlerType="playwright:firefox", startUrls=[{"url": u} for u in missing])
+        for item in _parse_crawl_items(_run_actor(CRAWL_ACTOR, firefox, timeout_s=900)):
+            pages[item["url"]] = item
+
+    if len(pages) < len(urls):
+        log.warning(f"Crawl yielded text for {len(pages)}/{len(urls)} pages; "
+                    f"no content: {[u for u in urls if u not in pages][:5]}")
+    return pages
+
+
+def _parse_crawl_items(items: list[dict]) -> list[dict]:
+    out = []
     for item in items:
         url = item.get("url") or ""
         text = item.get("markdown") or item.get("text") or ""
         if not url or len(text) < 80:
             continue
-        pages[url] = {
+        out.append({
             "url": url,
             "title": (item.get("metadata", {}) or {}).get("title") or url,
             "markdown": text[:20000],
-        }
-    return pages
+        })
+    return out

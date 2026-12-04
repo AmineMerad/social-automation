@@ -18,7 +18,9 @@ log = logging.getLogger(__name__)
 def discover_node(state: GTMState) -> dict:
     target = state.get("target", 30)
     try:
-        candidates = research.discover_companies(target + 10)
+        # over-sample: 30-50% of candidate sites block crawlers entirely;
+        # a bigger pool is how the research stage still lands `target` leads
+        candidates = research.discover_companies(target * 2)
     except Exception as e:  # noqa: BLE001 — missing key / rate limit is an error result
         return {"action": "error", **fail(state, f"Discovery failed: {e}")}
     return {

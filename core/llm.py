@@ -40,8 +40,12 @@ def _openrouter_client():
 
 
 def chat(messages: list[dict], model: str = DEFAULT_MODEL,
-         temperature: float = 0.8, max_tokens: int = 1500) -> str:
-    """Generic chat call. Tries OpenRouter first if configured, falls back to Groq."""
+         temperature: float = 0.8, max_tokens: int = 4000) -> str:
+    """Generic chat call. Tries OpenRouter first if configured, falls back to Groq.
+
+    Default max_tokens is generous because the current Groq models are
+    reasoning models: their thinking phase consumes the budget before the
+    answer is written, so a tight cap yields empty or truncated content."""
     log.info(f"LLM call: model={model} messages={len(messages)}")
 
     orc = _openrouter_client()

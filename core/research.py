@@ -31,26 +31,48 @@ from integrations import apify, firecrawl
 log = logging.getLogger(__name__)
 
 # Search queries that surface our three ICP signals + general fit.
+# Plain Google-friendly phrasing — over-ORed queries return almost nothing.
 DISCOVERY_QUERIES = [
     # raised money
-    'e-commerce brand raises seed funding "Shopify" announcement',
-    '"raises" OR "secured" funding DTC brand 2025 2026 press release',
-    'pre-seed OR seed round ecommerce startup funding news',
+    "Shopify brand raises seed funding",
+    "DTC brand funding announcement million",
+    "ecommerce startup raises pre-seed round",
     # hiring for finance / ops
-    'e-commerce company hiring "bookkeeper" OR "accountant" OR "controller" job',
-    'Shopify brand hiring "finance manager" OR "head of finance" careers',
-    'ecommerce startup careers "accounting manager" opening',
+    "ecommerce brand hiring bookkeeper",
+    "Shopify brand careers controller",
+    "DTC company hiring finance manager",
     # growing into new channels
-    'DTC brand launches wholesale OR Amazon OR retail stores announcement',
-    'ecommerce brand expanding retail OR international markets news',
+    "DTC brand launches wholesale announcement",
+    "ecommerce brand expanding into retail stores",
 ]
+
+# Signals that a result URL belongs to the company itself, not a publisher.
+OWN_SITE_HINT_RE = re.compile(
+    r"(/careers|/jobs|/about|/press|/blog|/news|/company|we-?raised|"
+    r"hiring|is hiring|we raised|seed round|series a\b)",
+    re.I,
+)
+# Companies talk about themselves in first person; publishers never do.
+FIRST_PERSON_RE = re.compile(
+    r"\b(we (?:raised|are hiring|'?re hiring|just raised|launch|launched|opened|"
+    r"are excited)|we'?re (?:hiring|thrilled|excited|growing)|join (?:our|us)|"
+    r"our team|our story|our mission)\b",
+    re.I,
+)
 
 EXCLUDE_DOMAINS = {
     "techcrunch.com", "businesswire.com", "prnewswire.com", "linkedin.com",
     "crunchbase.com", "bloomberg.com", "forbes.com", "indeed.com", "glassdoor.com",
     "youtube.com", "facebook.com", "instagram.com", "twitter.com", "x.com",
     "medium.com", "substack.com", "reddit.com", "wikipedia.org", "github.com",
+    "news.google.com", "apple.news",
+    # job boards
+    "ziprecruiter.com", "getonbrd.com", "weworkremotely.com", "remoteok.com",
+    "builtin.com", "angel.co", "wellfound.com", "upwork.com", "fiverr.com",
 }
+
+# Aggregators/feeds come in under many domains — these prefixes are never brands.
+NON_BRAND_PREFIXES = ("news.", "feeds.", "rss.", "press.", "amp.")
 
 FACT_EXTRACTION_PROMPT = """You are a research analyst. Below is the text of a company's
 website page, followed by its URL. Extract factual statements about the company
@@ -58,6 +80,13 @@ that matter for selling them bookkeeping services.
 
 Only include facts DIRECTLY supported by the page text. For each fact, copy a
 short verbatim quote (max 25 words) from the page that proves it.
+
+STRICT exclusions — do NOT extract anything about the website or page itself:
+no 404/missing-page notices, no redirect/geo messages, no cookie banners,
+no "JavaScript is required" text, no navigation or boilerplate. If the page
+is an error page or has no real company content, return zero facts.
+Every fact must be about the company's business, channels, team, hiring,
+funding or growth plans.
 
 Look especially for: what they sell and where; Shopify/Amazon/own-site channels;
 employee count or team size; revenue scale hints; plans to grow (new channels,
@@ -77,12 +106,15 @@ Page text:
 DISCOVERY_EXTRACTION_PROMPT = """You extract real companies from search results.
 Respond ONLY with JSON.
 
-From these search results, list actual COMPANIES (not news sites, not
-aggregators, not LinkedIn/Crunchbase pages) that look like US e-commerce or
-DTC brands selling physical products online. Skip publishers, service
-providers and agencies. For each: the company name, its own website (best
-guess domain from the result or snippet), the result URL that mentions it,
-and a short quote from that snippet about them.
+The results include news articles and "top startups" listicles — mine them:
+each company mentioned is a candidate, not just the headline subject. List up
+to {target} distinct companies that look like US e-commerce or DTC brands
+selling physical products online (Shopify, Amazon, their own site). Skip
+publishers, service providers, agencies, and the listicle sites themselves.
+For each: the company name, its own website (fix broken schemes like
+"httpshttps://" — output one clean URL; make a best guess from the company
+name if needed), the result URL that mentions it, and a short quote from
+that snippet about them.
 
 Respond ONLY with JSON:
 {{"companies": [{{"name": "...", "website": "https://...", "evidence_url": "...", "evidence_quote": "..."}}]}}
@@ -97,12 +129,18 @@ def _domain_from_url(url: str) -> str:
 
 
 def _llm_json(messages: list[dict]) -> dict:
-    """chat_json with a retry — extraction prompts are strict JSON."""
+    """chat_json with a retry — extraction prompts are strict JSON.
+
+    Never silent: a parse failure logs the raw output so a bad extraction
+    is diagnosable instead of just yielding zero candidates.
+    """
     for attempt in range(2):
         try:
             return llm.chat_json(messages)
         except Exception as e:  # noqa: BLE001
-            log.warning(f"LLM JSON parse failed (attempt {attempt + 1}): {e}")
+            raw = getattr(e, "llm_raw_output", "")
+            log.warning(f"LLM JSON parse failed (attempt {attempt + 1}): {e} "
+                        f"raw output tail: {str(raw)[-300:]}")
     return {}
 
 
@@ -130,15 +168,24 @@ def _scrape_pages(urls: list[str]) -> dict[str, dict]:
 
 # ── phase 1: discovery ───────────────────────────────────────────────
 
+def _clean_website(raw: str) -> str:
+    """Fix common LLM URL malformations: doubled schemes, missing scheme."""
+    url = (raw or "").strip().strip('"')
+    url = re.sub(r"^(https?:?/+)+(https?://)?", "https://", url, flags=re.I)
+    if not url.startswith("http"):
+        url = f"https://{url}"
+    return url
+
+
 def discover_companies(limit: int | None = None) -> list[dict]:
     """Search → extract candidate companies with evidence links.
 
-    Returns [{name, website, evidence_url, evidence_quote, query}] deduped by domain.
+    Returns [{name, website, domain, evidence_url, evidence_quote}] deduped by domain.
     """
     limit = limit or settings.leadgen_target_company_count
     queries = DISCOVERY_QUERIES[: max(4, min(len(DISCOVERY_QUERIES), limit // 3 + 2))]
     try:
-        result_sets = _search(queries, per_query_limit=8)
+        result_sets = _search(queries, per_query_limit=10)
     except (apify.ApifyError, firecrawl.FirecrawlError) as e:
         raise RuntimeError(f"Research backend ({settings.research_backend}) search failed: {e}") from e
 
@@ -152,19 +199,58 @@ def discover_companies(limit: int | None = None) -> list[dict]:
 
     extraction = _llm_json([
         {"role": "system", "content": "You extract real companies from search results. Respond ONLY with JSON."},
-        {"role": "user", "content": DISCOVERY_EXTRACTION_PROMPT.format(digest=digest[:12000])},
+        {"role": "user", "content": DISCOVERY_EXTRACTION_PROMPT.format(
+            digest=digest[:14000], target=limit)},
     ])
 
     candidates: dict[str, dict] = {}
+
+    # Pass A — deterministic: a result hosted on a non-publisher domain that
+    # smells like the company's own site (careers page, press release) IS a
+    # candidate. No LLM variance involved; the fact-extraction stage later
+    # discards false positives that yield no facts.
+    for results in result_sets:
+        for r in results:
+            url = r.get("url") or ""
+            domain = _domain_from_url(url)
+            if not domain or domain in EXCLUDE_DOMAINS or not re.match(r"^[a-z0-9.-]+\.[a-z]{2,}$", domain):
+                continue
+            if domain.startswith(NON_BRAND_PREFIXES):
+                continue
+            haystack = f"{r.get('title', '')} {r.get('description', '')} {url}"
+            has_own_site_hint = bool(OWN_SITE_HINT_RE.search(haystack))
+            is_first_person = bool(FIRST_PERSON_RE.search(haystack))
+            is_careers_url = bool(re.search(r"\.(?:com|io|co|net|org)/?(careers|jobs)\b", url, re.I))
+            # a publisher hosting a funding article is not the company:
+            # require the page to talk in the company's own voice, or to be
+            # a careers/jobs path on the company's domain
+            if has_own_site_hint and (is_first_person or is_careers_url) and domain not in candidates:
+                candidates[domain] = {
+                    "name": (r.get("title") or domain).split("|")[0].split("–")[0].strip() or domain,
+                    "website": f"https://{domain}",
+                    "domain": domain,
+                    "evidence_url": url,
+                    "evidence_quote": (r.get("description") or "")[:200],
+                    "query": "",
+                }
+
+    # Pass B — LLM mines articles/listicles for named companies the
+    # deterministic pass can't see.
+    extraction = _llm_json([
+        {"role": "system", "content": "You extract real companies from search results. Respond ONLY with JSON."},
+        {"role": "user", "content": DISCOVERY_EXTRACTION_PROMPT.format(
+            digest=digest[:14000], target=limit)},
+    ])
     for c in extraction.get("companies", []):
-        website = (c.get("website") or "").strip()
-        domain = _domain_from_url(website) if website else ""
+        website = _clean_website(c.get("website"))
+        domain = _domain_from_url(website)
         if not domain or domain in EXCLUDE_DOMAINS or not re.match(r"^[a-z0-9.-]+\.[a-z]{2,}$", domain):
             continue
         if domain not in candidates:
             candidates[domain] = {
                 "name": (c.get("name") or domain).strip(),
                 "website": f"https://{domain}",
+                "domain": domain,
                 "evidence_url": c.get("evidence_url") or "",
                 "evidence_quote": c.get("evidence_quote") or "",
                 "query": "",
@@ -219,6 +305,14 @@ def research_companies(candidates: list[dict], target: int | None = None) -> lis
     return created
 
 
+# Facts that describe the page rather than the company are junk — filter in code.
+JUNK_FACT_RE = re.compile(
+    r"\b(404|page (?:does not exist|not found)|redirect|cookie|javascript is required|"
+    r"terms of service|privacy policy|sign in|log in|subscribe to our newsletter)\b",
+    re.I,
+)
+
+
 def _research_one(candidate: dict, scraped: dict[str, dict]) -> db.Lead | None:
     domain = _domain_from_url(candidate["website"])
     facts: list[dict] = []
@@ -243,6 +337,8 @@ def _research_one(candidate: dict, scraped: dict[str, dict]) -> db.Lead | None:
             quote = (f.get("quote") or "").strip()
             if not fact or not quote:
                 continue
+            if JUNK_FACT_RE.search(fact):
+                continue  # page-level noise, not a company fact
             facts.append({
                 "fact": fact,
                 "quote": quote,
