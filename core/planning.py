@@ -80,6 +80,35 @@ def propose_ideas(year: int | None = None, month: int | None = None,
     return plan
 
 
+def add_idea(year: int | None, month: int | None, title: str, angle: str = "",
+             category: str = "", day: int | None = None, rationale: str = "") -> db.PostIdea:
+    """Add a human-written idea to a plan — the team's own suggestions belong
+    in the same voting flow as the agent's proposals."""
+    title = title.strip()
+    if not title:
+        raise ValueError("idea title is required")
+    plan = get_or_create_plan(year, month)
+    if plan.status == "generated":
+        raise RuntimeError(f"Plan {plan.year}-{plan.month:02d} is already generated")
+    with db.Session() as s:
+        idea = db.PostIdea(
+            plan_id=plan.id,
+            day_of_month=day or 1,
+            title=title,
+            angle=angle.strip(),
+            category=category.strip(),
+            rationale=rationale.strip(),
+            status="proposed",
+        )
+        s.add(idea)
+        plan = s.get(db.ContentPlan, plan.id)
+        plan.status = "voting"
+        s.commit()
+        s.refresh(idea)
+        log.info(f"Human idea added to {plan.year}-{plan.month:02d}: {title[:60]}")
+        return idea
+
+
 def vote_idea(idea_id: int, decision: str, note: str = "") -> db.PostIdea:
     """Approve or reject a proposed idea."""
     decision = decision.lower()

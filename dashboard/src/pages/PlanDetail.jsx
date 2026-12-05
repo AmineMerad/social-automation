@@ -10,6 +10,8 @@ export default function PlanDetail() {
   const [error, setError] = useState(null);
   const [acting, setActing] = useState(false);
   const [note, setNote] = useState({});
+  const [ideaForm, setIdeaForm] = useState({ title: '', angle: '', category: '', day: '' });
+  const [showAddIdea, setShowAddIdea] = useState(false);
 
   useEffect(() => {
     api.plan(id).then((r) => setPlan(r.data)).catch((e) => setError(e.message));
@@ -49,6 +51,25 @@ export default function PlanDetail() {
     setActing(true);
     try {
       await api.generatePosts(id);
+      const r = await api.plan(id);   // reload so generated posts show up
+      setPlan(r.data);
+    } catch (e) { setError(e.message); }
+    setActing(false);
+  };
+
+  const handleAddIdea = async () => {
+    if (!ideaForm.title.trim()) return;
+    setActing(true);
+    try {
+      await api.addIdea(id, {
+        title: ideaForm.title,
+        angle: ideaForm.angle,
+        category: ideaForm.category,
+        day: ideaForm.day ? Number(ideaForm.day) : undefined,
+      });
+      setIdeaForm({ title: '', angle: '', category: '', day: '' });
+      const r = await api.plan(id);
+      setPlan(r.data);
     } catch (e) { setError(e.message); }
     setActing(false);
   };
@@ -79,20 +100,46 @@ export default function PlanDetail() {
           {plan.status === 'voting' && (
             <>
               <button onClick={handlePropose} disabled={acting} className="border border-border text-text-dim text-sm px-4 py-2 rounded-lg hover:text-text hover:border-text-muted transition-all disabled:opacity-50">
-                Propose Ideas
+                Propose with AI
               </button>
-              <button onClick={handleFinalize} disabled={acting} className="bg-accent text-white text-sm px-5 py-2 rounded-lg hover:bg-accent-dim transition-all disabled:opacity-50 shadow-[0_0_12px_rgba(220,38,38,0.25)]">
+              <button onClick={() => setShowAddIdea(!showAddIdea)} className="border border-border text-text-dim text-sm px-4 py-2 rounded-lg hover:text-text hover:border-text-muted transition-all">
+                {showAddIdea ? 'Close form' : '+ Add idea'}
+              </button>
+              <button onClick={handleFinalize} disabled={acting} className="bg-accent text-white text-sm px-5 py-2 rounded-lg hover:bg-accent-dim transition-all disabled:opacity-50 shadow-[0_0_12px_rgba(185,79,59,0.25)]">
                 Finalize
               </button>
             </>
           )}
           {plan.status === 'approved' && (
-            <button onClick={handleGenerate} disabled={acting} className="bg-accent text-white text-sm px-5 py-2 rounded-lg hover:bg-accent-dim transition-all disabled:opacity-50 shadow-[0_0_12px_rgba(220,38,38,0.25)]">
+            <button onClick={handleGenerate} disabled={acting} className="bg-accent text-white text-sm px-5 py-2 rounded-lg hover:bg-accent-dim transition-all disabled:opacity-50 shadow-[0_0_12px_rgba(185,79,59,0.25)]">
               {acting ? 'Generating...' : 'Generate Posts'}
             </button>
           )}
         </div>
       </div>
+
+      {showAddIdea && plan.status === 'voting' && (
+        <div className="bg-surface border border-border rounded-lg p-5 mb-4 space-y-3">
+          <input placeholder="Idea title — e.g. 'The 4-Hour Close'" value={ideaForm.title}
+            onChange={(e) => setIdeaForm({ ...ideaForm, title: e.target.value })}
+            className="w-full bg-bg border border-border rounded-lg px-3 py-2 text-sm outline-none focus:border-accent transition-colors" />
+          <input placeholder="Angle — what take does the post argue?" value={ideaForm.angle}
+            onChange={(e) => setIdeaForm({ ...ideaForm, angle: e.target.value })}
+            className="w-full bg-bg border border-border rounded-lg px-3 py-2 text-sm outline-none focus:border-accent transition-colors" />
+          <div className="grid grid-cols-2 gap-3">
+            <input placeholder="Category (optional)" value={ideaForm.category}
+              onChange={(e) => setIdeaForm({ ...ideaForm, category: e.target.value })}
+              className="w-full bg-bg border border-border rounded-lg px-3 py-2 text-sm outline-none focus:border-accent transition-colors" />
+            <input placeholder="Day of month (optional)" type="number" min="1" max="31" value={ideaForm.day}
+              onChange={(e) => setIdeaForm({ ...ideaForm, day: e.target.value })}
+              className="w-full bg-bg border border-border rounded-lg px-3 py-2 text-sm outline-none focus:border-accent transition-colors" />
+          </div>
+          <button onClick={handleAddIdea} disabled={acting || !ideaForm.title.trim()}
+            className="bg-accent text-white text-sm px-5 py-2 rounded-lg hover:bg-accent-dim transition-all disabled:opacity-50">
+            {acting ? 'Adding…' : 'Add to plan'}
+          </button>
+        </div>
+      )}
 
       {plan.ideas?.length > 0 ? (
         <div className="space-y-1.5">
@@ -146,7 +193,7 @@ export default function PlanDetail() {
         </div>
       ) : (
         <div className="text-text-dim text-sm text-center py-16 border border-dashed border-border rounded-lg">
-          No ideas yet. Click <span className="text-text font-medium">&ldquo;Propose Ideas&rdquo;</span> to generate.
+          No ideas yet. Use <span className="text-text font-medium">&ldquo;Propose with AI&rdquo;</span> or <span className="text-text font-medium">&ldquo;+ Add idea&rdquo;</span> to get started.
         </div>
       )}
     </div>

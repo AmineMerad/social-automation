@@ -21,6 +21,7 @@ export default function Conversations() {
   const [replyBody, setReplyBody] = useState('');
   const [busy, setBusy] = useState(false);
   const [showSimulator, setShowSimulator] = useState(false);
+  const [showTrail, setShowTrail] = useState(true);
   const [sim, setSim] = useState({ from_addr: '', subject: '', body: '' });
 
   const loadThreads = (keepSelection = true) => {
@@ -165,6 +166,35 @@ export default function Conversations() {
             </div>
 
             {error && <div className="mx-4 mt-2 bg-accent/10 border border-accent/30 text-accent text-[12px] rounded-lg px-3 py-2">{error}</div>}
+
+            {detail.agent_events?.length > 0 && (
+              <div className="mx-4 mt-2 border border-border rounded-lg bg-surface overflow-hidden">
+                <button onClick={() => setShowTrail(!showTrail)}
+                  className="w-full flex items-center justify-between px-3 py-2 text-[11px] uppercase tracking-widest text-text-muted hover:text-text-dim transition-colors">
+                  <span className="inline-flex items-center gap-2">
+                    <svg className={`w-3 h-3 transition-transform ${showTrail ? 'rotate-90' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9 18 15 12 9 6" /></svg>
+                    Agent trail — {detail.agent_events.length} decisions
+                  </span>
+                  <span className="text-[10px] normal-case tracking-normal">{showTrail ? '' : 'show'}</span>
+                </button>
+                {showTrail && (
+                  <div className="max-h-40 overflow-y-auto border-t border-border divide-y divide-border/60">
+                    {detail.agent_events.map((e) => (
+                      <div key={e.id} className="px-3 py-1.5 flex items-baseline gap-2 text-[11px]">
+                        <span className="text-text-muted shrink-0 font-mono">{(e.created_at || '').slice(11, 19)}</span>
+                        <span className={`shrink-0 uppercase tracking-wider text-[9px] px-1.5 py-0.5 rounded border ${
+                          e.type === 'blocklist' ? 'bg-accent/10 text-accent border-accent/30'
+                          : e.type === 'handoff' ? 'bg-yellow/10 text-yellow border-yellow/30'
+                          : e.type === 'booking' ? 'bg-green/10 text-green border-green/30'
+                          : 'bg-surface-2 text-text-muted border-border'
+                        }`}>{e.type}</span>
+                        <span className="text-text-dim min-w-0 truncate">{e.summary}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="flex-1 overflow-y-auto p-4 space-y-3">
               {detail.messages.map((m) => {

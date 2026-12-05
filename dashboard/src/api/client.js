@@ -89,4 +89,8 @@ export const api = {
   rejectDraft: (draftId, note) => request('/drafts/' + draftId + '/reject', { method: 'POST', body: JSON.stringify({ note }) }),
 
   pendingDrafts: () => request('/drafts'),
+
+  // content plans
+  createPlan: (body) => request('/plans', { method: 'POST', body: JSON.stringify(body) }),
+  addIdea: (planId, body) => request('/ideas/plans/' + planId + '/add', { method: 'POST', body: JSON.stringify(body) }),
 };

@@ -38,6 +38,20 @@ class ProposeRequest(BaseModel):
     count: int | None = None
 
 
+class PlanCreateRequest(BaseModel):
+    year: int
+    month: int  # 1-12, validated in the endpoint via planning's resolver
+    propose_count: int | None = None  # >0: the agent drafts ideas immediately
+
+
+class AddIdeaRequest(BaseModel):
+    title: str
+    angle: str | None = None
+    category: str | None = None
+    day: int | None = None
+    rationale: str | None = None
+
+
 class VoteRequest(BaseModel):
     decision: str  # approve | reject
     note: str | None = None

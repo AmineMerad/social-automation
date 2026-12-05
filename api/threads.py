@@ -15,6 +15,24 @@ router = APIRouter(prefix="/threads", tags=["threads"], dependencies=[Depends(ve
 
 def _thread_detail(t: db.Thread) -> dict:
     lead = t.lead
+    # The agent's decision trail for this conversation: every rule-gate,
+    # classification, booking and handoff decision, newest first. This is the
+    # audit story — why the agent did what it did — next to the messages.
+    with db.Session() as s:
+        evs = (
+            s.query(db.AgentEvent)
+            .filter((db.AgentEvent.thread_id == t.id)
+                    | (db.AgentEvent.lead_id == t.lead_id))
+            .order_by(db.AgentEvent.created_at.desc())
+            .limit(30)
+            .all()
+        )
+        events = [{
+            "id": e.id,
+            "type": e.event_type,
+            "summary": e.summary,
+            "created_at": str(e.created_at),
+        } for e in evs]
     return {
         "id": t.id,
         "lead_id": t.lead_id,
@@ -26,6 +44,7 @@ def _thread_detail(t: db.Thread) -> dict:
         "needs_human": t.needs_human,
         "handoff_reason": t.handoff_reason,
         "updated_at": str(t.updated_at),
+        "agent_events": events,
         "messages": [{
             "id": m.id,
             "direction": m.direction,
