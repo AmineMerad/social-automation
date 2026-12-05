@@ -11,7 +11,14 @@ async function request(path, options = {}) {
   const res = await fetch(url, { ...options, headers });
   if (res.status === 204) return null;
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  if (!res.ok) {
+    // some endpoints return the reason nested in FastAPI's `detail` (e.g. {error, checks})
+    const detail = data.detail;
+    const msg = data.error
+      || (typeof detail === 'object' && detail !== null ? (detail.error || JSON.stringify(detail)) : detail)
+      || `Request failed (${res.status})`;
+    throw new Error(msg);
+  }
   return data;
 }
 
@@ -93,4 +100,14 @@ export const api = {
   // content plans
   createPlan: (body) => request('/plans', { method: 'POST', body: JSON.stringify(body) }),
   addIdea: (planId, body) => request('/ideas/plans/' + planId + '/add', { method: 'POST', body: JSON.stringify(body) }),
+
+  emailSettings: () => request('/settings/email'),
+
+  saveEmailSettings: (body) => request('/settings/email', { method: 'PUT', body: JSON.stringify(body) }),
+
+  calendarSettings: () => request('/settings/calendar'),
+
+  saveCalendarSettings: (body) => request('/settings/calendar', { method: 'PUT', body: JSON.stringify(body) }),
+
+  calendarEventTypes: () => request('/settings/calendar/event-types'),
 };

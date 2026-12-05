@@ -60,6 +60,18 @@ export default function Leads() {
     if (!runState?.live_run) load(); // a finished run means fresh leads to show
   }, [runState?.live_run]);
 
+  const runJob = (label, fn, onDone) => {
+    setRunningJob(label);
+    setError(null);
+    fn()
+      .then(onDone)
+      .catch((e) => setError(`${label}: ${e.message}`))
+      .finally(() => {
+        setRunningJob(false);
+        load();
+      });
+  };
+
   const startDiscovery = () => {
     setRunningJob(true);
     setError(null);

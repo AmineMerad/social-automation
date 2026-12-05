@@ -47,6 +47,16 @@ def list_leads(status: str | None = None, min_score: int | None = None):
         return {"data": [_lead_detail(l) for l in leads]}
 
 
+@router.get("/run-state")
+def get_run_state():
+    """Live-run indicator + daily allowance + Apify budget for the dashboard."""
+    from core import usage
+    state = usage.run_state()
+    state["budget"] = usage._apify_budget()
+    state["soft_budget_usd"] = __import__("core.config", fromlist=["settings"]).settings.discovery_soft_budget_usd
+    return {"data": state}
+
+
 @router.get("/{lead_id}")
 def get_lead(lead_id: int):
     with db.Session() as s:
@@ -93,16 +103,6 @@ def patch_lead(lead_id: int, req: LeadPatchRequest):
 
 class RunDiscoveryRequest(BaseModel):
     target: int = 30
-
-
-@router.get("/run-state")
-def get_run_state():
-    """Live-run indicator + daily allowance + Apify budget for the dashboard."""
-    from core import usage
-    state = usage.run_state()
-    state["budget"] = usage._apify_budget()
-    state["soft_budget_usd"] = __import__("core.config", fromlist=["settings"]).settings.discovery_soft_budget_usd
-    return {"data": state}
 
 
 @router.post("/stale-run")
