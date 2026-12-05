@@ -218,7 +218,7 @@ def run_agent_layer(mock: bool) -> tuple[dict, dict | None]:
     if mock:
         from core import llm
 
-        def fake_chat_json(messages, model=None):
+        def fake_chat_json(messages, model=None, **kwargs):
             text = messages[-1]["content"].rsplit("Email:", 1)[-1].lower()
             if any(w in text for w in ("unsubscribe", "remove me", "stop emailing", "not interested", "take me off")):
                 return {"category": "not_interested", "confidence": 0.95, "unsure": False}
@@ -233,7 +233,7 @@ def run_agent_layer(mock: bool) -> tuple[dict, dict | None]:
                 return {"category": "booking_intent", "confidence": 0.9, "unsure": False}
             return {"category": "question", "confidence": 0.8, "unsure": False}
 
-        def fake_chat(messages, model=None, temperature=0.8, max_tokens=1500):
+        def fake_chat(messages, model=None, temperature=0.8, max_tokens=1500, **kwargs):
             return "Mock reply body."
 
         def fake_book(start, name, email, lead_name):

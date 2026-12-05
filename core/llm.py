@@ -60,7 +60,7 @@ def chat(messages: list[dict], model: str = DEFAULT_MODEL,
 
     groq_client = client()
 
-    @retry(stop=stop_after_attempt(3), wait=wait_exponential(min=2, max=10))
+    @retry(stop=stop_after_attempt(5), wait=wait_exponential(min=5, max=45))
     def _do_chat():
         resp = groq_client.chat.completions.create(
             model=model,
@@ -73,9 +73,9 @@ def chat(messages: list[dict], model: str = DEFAULT_MODEL,
     return _do_chat()
 
 
-def chat_json(messages: list[dict], model: str = DEFAULT_MODEL) -> Any:
+def chat_json(messages: list[dict], model: str = DEFAULT_MODEL, temperature: float = 0.7) -> Any:
     """Like chat() but parses the response as JSON. Tries OpenRouter first if configured."""
-    raw = chat(messages, model=model, temperature=0.7)
+    raw = chat(messages, model=model, temperature=temperature)
     raw = raw.strip()
     if raw.startswith("```"):
         raw = raw.split("```", 2)[1]

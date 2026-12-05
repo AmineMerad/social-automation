@@ -82,7 +82,7 @@ def judge_real(subject: str, body: str, grounding_count: int) -> dict:
         {"role": "system", "content": "You are a strict sales-email reviewer. Respond ONLY with JSON."},
         {"role": "user", "content": JUDGE_PROMPT.format(
             subject=subject, body=body[:3000], grounding_count=grounding_count)},
-    ])
+    ], temperature=0)
     # defensive: an unparseable or out-of-range judge verdict fails calibration
     return {
         "groundedness": int(result.get("groundedness", 0)),

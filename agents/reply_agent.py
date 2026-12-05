@@ -187,7 +187,7 @@ def classify(text: str, offered_slots: str = "") -> dict:
             CLASSIFY_PROMPT.format(offered_context=offered_context, offered_list=offered_list)
             + "\n\nEmail:\n" + text[:4000]
         )},
-    ])
+    ], temperature=0)
     return result if isinstance(result, dict) else {"category": "other", "confidence": 0.0, "unsure": True}
 
 
@@ -245,7 +245,7 @@ def _generate_and_maybe_send(thread: db.Thread, lead: db.Lead,
     reply = llm.chat([
         {"role": "system", "content": "You answer emails for a bookkeeping firm. Plain text only."},
         {"role": "user", "content": prompt},
-    ], temperature=0.6, max_tokens=600).strip()
+    ], temperature=0.2, max_tokens=600).strip()
 
     # code-enforced final gate
     no_price = rules.check_no_price(reply)
