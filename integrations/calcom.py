@@ -24,32 +24,49 @@ def is_configured() -> bool:
     return bool(settings.calcom_api_key and settings.calcom_event_type_id)
 
 
-def _headers() -> dict:
+def _headers(version: str) -> dict:
     if not settings.calcom_api_key:
         raise CalcomError("CALCOM_API_KEY missing — add it to .env")
     return {
         "Authorization": f"Bearer {settings.calcom_api_key}",
-        "cal-api-version": "2024-08-13",
+        # cal.com pins a version per endpoint family; the wrong value 404s
+        "cal-api-version": version,
         "Content-Type": "application/json",
     }
 
 
-def _get(path: str, params: dict | None = None) -> Any:
+def _get(path: str, params: dict | None = None, version: str = "2024-08-13") -> Any:
     resp = requests.get(
         f"{settings.calcom_base_url}{path}",
-        headers=_headers(), params=params or {}, timeout=30,
+        headers=_headers(version), params=params or {}, timeout=30,
     )
+    if resp.status_code == 401:
+        raise CalcomError(
+            "Cal.com rejected the API key (401 Invalid Access Token) — v2 keys are "
+            "generated at cal.com → Settings → Developer → API Keys and start with "
+            "'cal_live_'"
+        )
     if resp.status_code != 200:
         raise CalcomError(f"Cal.com GET {path} {resp.status_code}: {resp.text[:300]}")
     body = resp.json()
     return body.get("data", body)
 
 
+EVENT_TYPES_VERSION = "2024-06-14"
+SLOTS_VERSION = "2024-09-04"
+
+
+def list_event_types() -> list[dict]:
+    """All event types on the connected Cal.com account."""
+    data = _get("/event-types", version=EVENT_TYPES_VERSION)
+    if isinstance(data, list):
+        return data
+    return data.get("event-types", data.get("eventType", [])) or []
+
+
 def get_event_type() -> dict:
     """The event type Ledgerwise defined for prospect calls (e.g. 'Intro call, 30m')."""
-    data = _get("/event-types")
-    items = data if isinstance(data, list) else data.get("event-types", [])
-    for ev in items:
+    for ev in list_event_types():
         if ev.get("id") == settings.calcom_event_type_id:
             return ev
     raise CalcomError(f"Event type {settings.calcom_event_type_id} not found")
@@ -66,20 +83,21 @@ def available_slots(days_ahead: int = 7, max_slots: int = 6) -> list[dict]:
 
     now = datetime.now(timezone.utc)
     slots: list[dict] = []
-    # windowed request: cal.com returns up to a month per call
     start = now.strftime("%Y-%m-%dT%H:%M:%SZ")
     end = (now + timedelta(days=days_ahead)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    data = _get("/slots", params={
+    data = _get("/slots/available", params={
         "eventTypeId": settings.calcom_event_type_id,
-        "start": start,
-        "end": end,
-    })
+        "startTime": start,
+        "endTime": end,
+    }, version=SLOTS_VERSION)
+    # response: {slots: {"2026-12-10": [{"time": "..."}]}}
     slots_by_day = data.get("slots", {}) if isinstance(data, dict) else {}
     for day, day_slots in slots_by_day.items():
-        for s in day_slots:
-            ts = s.get("start")
-            if not ts:
-                continue
+        if isinstance(day_slots, list):
+            for s in day_slots:
+                ts = s.get("time") or s.get("start")
+                if not ts:
+                    continue
             start_dt = datetime.fromisoformat(ts.replace("Z", "+00:00"))
             slots.append({
                 "start": start_dt.isoformat(),
@@ -104,7 +122,7 @@ def book(start_iso: str, name: str, email: str, lead_name: str) -> dict:
     }
     resp = requests.post(
         f"{settings.calcom_base_url}/bookings",
-        headers=_headers(), json=payload, timeout=30,
+        headers=_headers("2024-08-13"), json=payload, timeout=30,
     )
     if resp.status_code not in (200, 201):
         raise CalcomError(f"Cal.com booking {resp.status_code}: {resp.text[:300]}")
@@ -115,7 +133,7 @@ def book(start_iso: str, name: str, email: str, lead_name: str) -> dict:
 def cancel_booking(booking_id: int) -> None:
     resp = requests.delete(
         f"{settings.calcom_base_url}/bookings/{booking_id}",
-        headers=_headers(), timeout=30,
+        headers=_headers("2024-08-13"), timeout=30,
     )
     if resp.status_code not in (200, 204):
         raise CalcomError(f"Cal.com cancel {resp.status_code}: {resp.text[:300]}")

@@ -127,8 +127,7 @@ def event_types():
     """List your Cal.com event types — copy the numeric id into CALCOM_EVENT_TYPE_ID."""
     from integrations import calcom
     try:
-        data = calcom._get("/event-types")
-        items = data if isinstance(data, list) else data.get("event-types", [])
+        items = calcom.list_event_types()
         if not items:
             console.print("No event types found — create one at app.cal.com/event-types", style="yellow")
             return

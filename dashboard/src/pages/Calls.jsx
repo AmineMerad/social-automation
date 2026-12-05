@@ -86,7 +86,9 @@ export default function Calls() {
             <div className="text-[10px] text-text-muted uppercase tracking-widest font-medium mb-3">Open slots (Cal.com)</div>
             {slotsError ? (
               <div className="text-text-dim text-sm">
-                {slotsError}. Add CALCOM_API_KEY and CALCOM_EVENT_TYPE_ID to .env — the agent offers these real times to prospects who want a call.
+                {slotsError}. Connect your calendar in{' '}
+                <a href="/settings" className="text-accent hover:underline">Settings → Calendar (Cal.com)</a>{' '}
+                — the agent offers these real times to prospects who want a call.
               </div>
             ) : (
               <ul className="space-y-2">
