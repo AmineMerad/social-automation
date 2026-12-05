@@ -44,6 +44,10 @@ DISCOVERY_QUERIES = [
     # growing into new channels
     "DTC brand launches wholesale announcement",
     "ecommerce brand expanding into retail stores",
+    # listicle surfaces — these articles name dozens of qualifying brands
+    "best DTC brands to watch",
+    "top ecommerce brands list",
+    "fast growing Shopify brands",
 ]
 
 # Signals that a result URL belongs to the company itself, not a publisher.
@@ -59,6 +63,40 @@ FIRST_PERSON_RE = re.compile(
     r"our team|our story|our mission)\b",
     re.I,
 )
+
+# Listicle pages are goldmines: one article names dozens of qualifying brands.
+LISTICLE_TITLE_RE = re.compile(
+    r"\b(top|best)\s+\d*\s*(?:e-?commerce|dtc|shopify|d2c)\b|"
+    r"\b\d+\s+(?:e-?commerce|dtc|shopify)\s+(?:brands?|startups?|companies)\b|"
+    r"(?:e-?commerce|dtc)\s+(?:brands?|startups?)\s+to\s+(?:watch|follow|know)\b|"
+    r"fastest\s+growing\s+(?:e-?commerce|dtc)",
+    re.I,
+)
+
+# Size hints that scream "bigger than our $1-10M ICP" — reject at discovery,
+# before they cost a crawl or a qualification round.
+SIZE_HINT_RE = re.compile(
+    r"\b(?:IPO|went public|publicly traded|billion(?:-dollar)?|Fortune 500|"
+    r"1,?000\+? employees|multinational|household name)\b",
+    re.I,
+)
+
+ARTICLE_MINING_PROMPT = """You are mining a "top e-commerce brands" style article for
+LEDGERWISE sales leads. Ledgerwise sells monthly bookkeeping to US e-commerce
+brands doing roughly $1M-$10M yearly revenue with 5-50 employees.
+
+List EVERY distinct brand mentioned in the article that sells physical
+products online (DTC, Shopify, Amazon). For each brand give its website if
+the article states it, otherwise your best guess from the brand name.
+Skip: marketplaces (Amazon, Etsy), service providers/agencies, enterprise
+retailers, brands described as public/billion-dollar/global giants, and
+the publisher itself.
+
+Respond ONLY with JSON:
+{{"brands": [{{"name": "...", "website": "https://...", "quote": "how the article describes them (max 20 words)"}}]}}
+
+Article text:
+{markdown}"""
 
 EXCLUDE_DOMAINS = {
     "techcrunch.com", "businesswire.com", "prnewswire.com", "linkedin.com",
@@ -76,6 +114,9 @@ EXCLUDE_DOMAINS = {
     "recruitee.com", "jobvite.com", "teamtailor.com", "personio.de",
     "workable.com", "jazzhr.com", "applytojob.com", "paylocity.com",
     "governmentjobs.com", "neuvoo.ca", "talent.com", "jooble.org",
+    # platforms and marketplaces — not e-commerce brands
+    "shopify.com", "bigcartel.com", "squarespace.com", "wix.com",
+    "woocommerce.com", "etsy.com", "amazon.com", "ebay.com", "walmart.com",
 }
 
 # Aggregators/feeds come in under many domains — these prefixes are never brands.
@@ -183,6 +224,20 @@ def _scrape_pages(urls: list[str]) -> dict[str, dict]:
 
 # ── phase 1: discovery ───────────────────────────────────────────────
 
+def _is_plausible_brand(candidate: dict) -> bool:
+    """Size-hint filter: reject candidates whose evidence screams >$1-10M ICP."""
+    haystack = f"{candidate.get('name', '')} {candidate.get('evidence_quote', '')}"
+    if SIZE_HINT_RE.search(haystack):
+        return False
+    # Ledgerwise sells to US brands; non-US TLDs are out of the ICP
+    domain = candidate.get("domain", "")
+    return not domain.endswith(NON_US_TLDS)
+
+
+NON_US_TLDS = (".uk", ".co.uk", ".eu", ".de", ".fr", ".it", ".es", ".nl",
+               ".com.au", ".co.nz", ".co.jp", ".ca", ".ch", ".se", ".dk")
+
+
 def _clean_website(raw: str) -> str:
     """Fix common LLM URL malformations: doubled schemes, missing scheme."""
     url = (raw or "").strip().strip('"')
@@ -190,6 +245,71 @@ def _clean_website(raw: str) -> str:
     if not url.startswith("http"):
         url = f"https://{url}"
     return url
+
+
+def _mine_listicles(result_sets: list[list[dict]], candidates: dict[str, dict],
+                    limit: int) -> int:
+    """Crawl listicle articles and extract every named brand as a candidate.
+
+    The search surfaces "Top N e-commerce brands" articles; each names
+    dozens of qualifying brands that titles/snippets alone never reveal.
+    Returns the number of NEW candidates added.
+    """
+    before = len(candidates)
+    article_urls = []
+    for results in result_sets:
+        for r in results:
+            url = r.get("url") or ""
+            title = r.get("title") or ""
+            domain = _domain_from_url(url)
+            if not url or not domain:
+                continue
+            if _is_excluded_domain(domain) or domain.startswith(NON_BRAND_PREFIXES):
+                continue
+            if any(c["domain"] == domain for c in candidates.values()):
+                continue  # the brand's own site — already a candidate
+            if LISTICLE_TITLE_RE.search(title) or LISTICLE_TITLE_RE.search(r.get("description", "")):
+                article_urls.append(url)
+
+    article_urls = list(dict.fromkeys(article_urls))[:5]  # cap crawl spend
+    if not article_urls:
+        log.info("Listicle mining: no listicle articles found in results")
+        return 0
+
+    log.info(f"Listicle mining: crawling {len(article_urls)} articles")
+    scraped = _scrape_pages(article_urls)
+    added = 0
+    for url in article_urls:
+        page = scraped.get(url)
+        if not page:
+            continue
+        extraction = _llm_json([
+            {"role": "system", "content": "You mine articles for brand names. Respond ONLY with JSON."},
+            {"role": "user", "content": ARTICLE_MINING_PROMPT.format(
+                markdown=page["markdown"][:14000])},
+        ])
+        for b in extraction.get("brands", []):
+            website = _clean_website(b.get("website"))
+            domain = _domain_from_url(website)
+            if not domain or _is_excluded_domain(domain) or not re.match(r"^[a-z0-9.-]+\.[a-z]{2,}$", domain):
+                continue
+            if domain in candidates:
+                continue
+            cand = {
+                "name": (b.get("name") or domain).strip(),
+                "website": f"https://{domain}",
+                "domain": domain,
+                "evidence_url": url,
+                "evidence_quote": (b.get("quote") or "")[:200],
+                "query": "listicle",
+            }
+            if _is_plausible_brand(cand):
+                candidates[domain] = cand
+                added += 1
+                if len(candidates) >= limit:
+                    return added
+    log.info(f"Listicle mining: +{added} candidates from {len(scraped)} articles")
+    return added
 
 
 def discover_companies(limit: int | None = None) -> list[dict]:
@@ -243,7 +363,7 @@ def discover_companies(limit: int | None = None) -> list[dict]:
                 name = (r.get("title") or domain).split("|")[0].split("–")[0].strip() or domain
                 if name.lower() in ("careers", "jobs", "home", "about us", "work with us"):
                     continue  # generic title on an infra domain — not a brand
-                candidates[domain] = {
+                cand = {
                     "name": name,
                     "website": f"https://{domain}",
                     "domain": domain,
@@ -251,6 +371,9 @@ def discover_companies(limit: int | None = None) -> list[dict]:
                     "evidence_quote": (r.get("description") or "")[:200],
                     "query": "",
                 }
+                if not _is_plausible_brand(cand):
+                    continue  # evidence says enterprise/public/giant — outside the ICP
+                candidates[domain] = cand
 
     # Pass B — LLM mines articles/listicles for named companies the
     # deterministic pass can't see.
@@ -274,8 +397,10 @@ def discover_companies(limit: int | None = None) -> list[dict]:
                 "query": "",
             }
 
+    added = _mine_listicles(result_sets, candidates, limit)
     log.info(f"Discovery: {len(candidates)} unique candidate companies "
-             f"(backend={settings.research_backend}, {len(queries)} queries, one run)")
+             f"({added} from listicle mining; backend={settings.research_backend}, "
+             f"{len(queries)} queries, one search run)")
     return list(candidates.values())[:limit]
 
 
