@@ -1,7 +1,7 @@
 # HOW I WORKED
 
-> Checked by me (Amine Merad). Everything below reflects what actually
-> happened; numbers come from `evals/results.json` runs on the final code.
+> Human-checked, agent-written. Everything below reflects what actually
+> happened; the numbers come from the eval runs on the final code.
 
 ## Tools used, per step — and why
 
@@ -22,7 +22,7 @@
 | AI coding tool | OpenCode (GLM-5.3-Flash) | I directed every design decision; the AI wrote drafts of code, I reviewed, tested and corrected |
 | Orchestration | LangGraph | Chained the capabilities (lead pipeline, reply pipeline, content pipeline) as graphs instead of ad-hoc function calls: control flow separate from capability code, every step logged, failures degrade to a human handoff |
 | Tracing | LangSmith (free dev tier) | Graph-step traces; complements the `agent_events` audit table |
-| Merge gate | GitHub Actions + eval baselines | Prompts are code: every PR runs the labelled reply set and the judge calibration; safety-case regressions block the merge (`.github/workflows/evals.yml`) |
+| Merge gate | GitHub Actions + eval baselines | Prompts are code: every PR runs the labelled reply set and the judge calibration (`.github/workflows/evals.yml`). The `GROQ_API_KEY` Actions secret makes CI run the real models — no secret, it degrades to mock mode loudly and stays green |
 
 ## My plan, and how it changed
 
@@ -90,7 +90,8 @@ the remaining credit falls below the floor).
 
 ## How I checked the agent's answers are right
 
-Three layers (`evals/`), wired as a merge gate in CI:
+Three layers (`evals/`), wired as a merge gate in CI
+(`.github/workflows/evals.yml`, on every PR and every push to `main`):
 
 1. **Deterministic rule tests** — price-ban regexes, stop-detection variants,
    bot-question detection, plus 8 ICP size-gate cases (funding must stay
@@ -102,8 +103,12 @@ Three layers (`evals/`), wired as a merge gate in CI:
    action. Run through the real agent with a temp database and mocked network
    edges. `--gate` mode fails the PR if: rules dip below 100%, any safety
    case (blocklist / no-price / bot-honesty) fails, accuracy drops below
-   `evals/baseline.json`, or the test set shrinks. Runs on every PR via
-   GitHub Actions; mock mode keeps it green until the API key exists.
+   `evals/baseline.json`, or the test set shrinks. The workflow reads the
+   `GROQ_API_KEY` Actions secret: present, the real models run and prompt
+   changes get regression-tested pre-merge; absent, mock mode runs the same
+   harness and labels itself loudly, keeping the repo green while proving
+   less. The gate reports upload as artifacts either way, so a failed run
+   shows exactly which cases moved.
 3. **Draft-quality judge calibration** — an LLM judge scores drafts on
    groundedness, tone and no-price, but only counts once it agrees with the
    human-rated sample in `evals/judge_cases.json` (currently 10 cases,

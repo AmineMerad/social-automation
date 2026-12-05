@@ -1,4 +1,4 @@
-# Ledgerwise — AI GTM Platform
+# Ledgerwise AI GTM Platform
 
 AI platform for **Ledgerwise**, a US bookkeeping firm serving e-commerce brands
 ($1M–$10M revenue, 5–50 employees). It researches real companies with sources,
@@ -132,7 +132,7 @@ that produced them, so history survives restarts.
 | Orchestration | LangGraph | Three capability graphs + goal router |
 | Tracing | LangSmith | Free dev tier; complements the `agent_events` audit table |
 | Backend | FastAPI + SQLAlchemy / SQLite | Survives deploys on a volume |
-| Dashboard | React + Vite | Light theme; Leads / Lead detail / Email review / Inbox / Calls / Runs / Content |
+| Dashboard | React + Vite | Light theme; Leads / Lead detail / Email review / Inbox / Calls / Runs / Content / Settings |
 | Deploy | Docker → Railway | Volume for `/app/data` so the SQLite DB persists |
 
 ## Quick start
@@ -158,7 +158,7 @@ Or with the Makefile: `make init && make dev` (both servers), `make check`,
 | `GROQ_API_KEY` | console.groq.com |
 | `APIFY_API_TOKEN` | apify.com → Settings → API & Integrations |
 | `RESEND_API_KEY` + `RESEND_FROM` | resend.com (verified sender) |
-| `RESEND_WEBHOOK_SECRET` | Resend → Webhooks → signing secret |
+| `REPLY_INBOX_WEBHOOK_SECRET` | Resend → Webhooks → signing secret (svix) |
 | `CALCOM_API_KEY` + `CALCOM_EVENT_TYPE_ID` | cal.com → Settings → Developer |
 | `LANGSMITH_API_KEY` + `LANGSMITH_TRACING=true` | smith.langchain.com (optional) |
 | `MAX_DISCOVERY_RUNS_PER_DAY`, `DISCOVERY_SOFT_BUDGET_USD` | optional cost guardrails |
@@ -207,6 +207,29 @@ the labelled set may not silently shrink. Runs automatically on every PR via
 `.github/workflows/evals.yml`; without a `GROQ_API_KEY` secret it runs in
 loud mock mode so the repo stays green until the key lands.
 
+### CI: how the gate runs
+
+`.github/workflows/evals.yml` runs on every PR and every push to `main`:
+
+1. Installs `requirements.txt` on Python 3.13.
+2. If the `GROQ_API_KEY` **Actions secret** is set, the agent harness and the
+   judge run against the real Groq models — so prompt changes are
+   regression-tested pre-merge, not just the rule engine.
+3. If the secret is absent, both run in mock mode: the harness plumbing is
+   still exercised (same temp-DB, same rule engine, same gate thresholds)
+   and the run is loudly labelled mock, so the repo stays green but proves
+   less. The first real-key run replaces the mock numbers — update
+   `evals/baseline.json` in the same PR, with the why in the description.
+4. The reports (`gate_report.json`, `judge_report.json`, `results.json`)
+   are uploaded as a workflow artifact on every run, whether the gate
+   passed or failed — open the run in Actions and download `eval-reports`
+   to see exactly which cases moved.
+
+To give the gate its real LLM: GitHub repo → **Settings → Secrets and
+variables → Actions → New repository secret**, name `GROQ_API_KEY`, value
+from console.groq.com. The judge's own accuracy ceiling stays calibrated
+by `evals/judge_cases.json` regardless of which model runs it.
+
 Update the baseline deliberately, in the same PR that changes the numbers,
 with the why in the PR description.
 
@@ -218,7 +241,9 @@ core/           config, db, llm, rules (client rules + ICP gate), research,
 agents/         reply agent (classification, rules, booking, handoff)
 orchestration/  LangGraph graphs: gtm router, lead/reply/content pipelines
 integrations/   apify, firecrawl (fallback), resend, calcom clients
-api/            FastAPI: leads, drafts, threads, calls, plans, runs, webhooks
-dashboard/      React UI (Home / Leads / Review / Inbox / Calls / Runs / Plans)
+api/            FastAPI: leads, drafts, threads, calls, plans, runs,
+                settings (email/calendar config), webhooks
+dashboard/      React UI (Home / Leads / Review / Inbox / Calls / Runs /
+                Plans / Settings)
 evals/          rule + agent eval harness, judge calibration, baseline
 ```
