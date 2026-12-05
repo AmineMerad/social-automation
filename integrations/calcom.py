@@ -53,7 +53,7 @@ def _get(path: str, params: dict | None = None, version: str = "2024-08-13") -> 
 
 
 EVENT_TYPES_VERSION = "2024-06-14"
-SLOTS_VERSION = "2024-09-04"
+SLOTS_VERSION = "2024-08-13"
 
 
 def list_event_types() -> list[dict]:
