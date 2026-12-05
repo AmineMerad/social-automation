@@ -72,11 +72,31 @@ def run_rules() -> dict:
             passed += 1
         else:
             failures.append({"text": text, "expected": expected, "got": got})
+
+    # ICP size gate — deterministic, exact
+    gate_cases = [
+        # (facts, too_big_expected, label)
+        ([{"fact": "Raised a $2M seed round led by Foundry Collective"}], False, "funding is a warm signal, never a size signal"),
+        ([{"fact": "The team has grown to 120 employees across two offices"}], True, "120 employees > 50-employee ICP"),
+        ([{"fact": "Over 1,000 employees worldwide"}], True, "1000+ employees"),
+        ([{"fact": "The company went public on the NYSE in 2023"}], True, "public listing"),
+        ([{"fact": "$250 million in annual revenue"}], True, "revenue far above $10M"),
+        ([{"fact": "Generated $8 million in revenue last year"}], False, "$8M revenue is inside the ICP"),
+        ([{"fact": "Valued at $4 billion after its latest round"}], True, "billion-dollar valuation"),
+        ([{"fact": "Sells organic baby food direct to consumers via Shopify"}], False, "plain brand fact"),
+    ]
+    for facts, expected, label in gate_cases:
+        too_big, reason = rules.icp_size_gate(facts)
+        if too_big == expected:
+            passed += 1
+        else:
+            failures.append({"text": label, "expected": expected, "got": too_big, "reason": reason})
+
     return {
         "layer": "rules",
-        "total": len(RULE_CASES),
+        "total": len(RULE_CASES) + len(gate_cases),
         "passed": passed,
-        "accuracy": round(passed / len(RULE_CASES), 3),
+        "accuracy": round(passed / (len(RULE_CASES) + len(gate_cases)), 3),
         "failures": failures,
     }
 

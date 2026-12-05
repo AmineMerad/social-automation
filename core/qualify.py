@@ -9,7 +9,7 @@ import json
 import logging
 from datetime import datetime, timezone
 
-from core import db, llm
+from core import db, llm, rules
 from core.ledgerwise import TARGET_PROFILE, GOOD_REASON_TO_REACH_OUT
 
 log = logging.getLogger(__name__)
@@ -33,6 +33,8 @@ Score how well this company fits the ideal customer profile, 0-100:
 - 40-69: partial fit (close but missing something important)
 - 70-100: strong fit (e-commerce selling online, plausible size, contactable)
 
+The size boundary is hard: a company whose facts show it is well above
+5-50 employees or far above $10M revenue must score 0-39, never 40+.
 Every reason MUST reference one or more fact indices. Do not invent facts.
 If there is not enough information to judge a dimension, say so in a reason
 citing the closest fact.
@@ -64,6 +66,19 @@ def qualify_lead(lead_id: int) -> db.Lead | None:
             lead.status = "disqualified"
             lead.disqualification_note = "no researched facts — cannot ground claims"
             s.commit()
+            return lead
+
+        # Rule 0 — ICP size gate runs before the LLM: loud out-of-ICP signals
+        # are a code decision, not a scoring opinion.
+        too_big, reason = rules.icp_size_gate(facts)
+        if too_big:
+            lead.status = "disqualified"
+            lead.fit_score = 0
+            lead.disqualification_note = reason
+            lead.updated_at = datetime.now(timezone.utc)
+            s.commit()
+            db.log_agent_event("qualify", lead_id=lead.id,
+                               summary=f"Disqualified {lead.name}: size gate ({reason})")
             return lead
 
         result = llm.chat_json([

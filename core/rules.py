@@ -22,6 +22,20 @@ PRICE_PATTERNS = [
 ]
 BLOCKED_RE = re.compile("|".join(PRICE_PATTERNS), re.IGNORECASE)
 
+# Rule 0 — ICP size gate. Ledgerwise's customer: $1M-$10M revenue, 5-50
+# employees, US. Facts revealing a company outside that range auto-disqualify
+# it before the LLM ever scores it — enforced here, not hoped for in a prompt.
+EMPLOYEES_RE = re.compile(r"(\d[\d,]*)\+?\s*employees", re.I)
+REVENUE_RE = re.compile(
+    r"\$(\d[\d,.]*)\s*(million|billion)\s*(?:in\s*)?(?:annual\s*)?revenue", re.I)
+TOO_BIG_RE = re.compile(
+    r"\b(?:IPO|went public|publicly traded|listed on (?:the )?(?:NYSE|NASDAQ)|"
+    r"valued at \$?\d[\d,.]*\s*billion|Fortune 500|multinational)\b",
+    re.I,
+)
+BRAVERA_WORD = None  # noqa: kept intentionally minimal — funding amounts are a
+# WARM signal ("recently raised money") and must never trip the size gate.
+
 # Rule 3: someone said stop. Detect it in any inbound message.
 STOP_PATTERNS = re.compile(
     r"\b(?:unsubscribe|stop emailing|stop contact(?:ing| me)?|remove me|"
@@ -37,6 +51,40 @@ BOT_QUESTION_PATTERNS = re.compile(
     r"is this (?:a )?(?:bot|automated|ai))\b",
     re.IGNORECASE,
 )
+
+
+def icp_size_gate(facts: list) -> tuple[bool, str | None]:
+    """(too_big, reason). Inspects researched facts for loud out-of-ICP size
+    signals: public/IPO, headcount over 50, stated revenue over $10M.
+
+    Deliberately does NOT trip on funding amounts — "recently raised money"
+    is a warm signal, not a size signal. Only clear evidence disqualifies;
+    anything ambiguous stays with the LLM scorer.
+    """
+    texts = []
+    for f in facts:
+        if isinstance(f, dict):
+            texts.append(f.get("fact", ""))
+        elif isinstance(f, str):
+            texts.append(f)
+
+    for text in texts:
+        t = text.strip()
+        if not t:
+            continue
+        if TOO_BIG_RE.search(t):
+            return True, f"outside ICP (public/giant signal in research: \"{t[:120]}\")"
+        for m in EMPLOYEES_RE.finditer(t):
+            count = int(m.group(1).replace(",", ""))
+            if count > 50:
+                return True, (f"outside ICP: {count} employees stated in research "
+                              f"(\"{t[:120]}\") — Ledgerwise serves 5-50-employee brands")
+        for m in REVENUE_RE.finditer(t):
+            amount = float(m.group(1).replace(",", ""))
+            if m.group(2).lower().startswith("b") or amount > 10:
+                return True, (f"outside ICP: ${m.group(1)}{m.group(2)} revenue stated in "
+                              f"research (\"{t[:120]}\") — Ledgerwise serves $1M-$10M brands")
+    return False, None
 
 
 def check_no_price(text: str) -> bool:
