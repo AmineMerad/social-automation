@@ -23,6 +23,26 @@ export default function Conversations() {
   const [showSimulator, setShowSimulator] = useState(false);
   const [showTrail, setShowTrail] = useState(true);
   const [sim, setSim] = useState({ from_addr: '', subject: '', body: '' });
+  const [showBook, setShowBook] = useState(false);
+  const [slots, setSlots] = useState(null);
+
+  const openBook = () => {
+    const next = !showBook;
+    setShowBook(next);
+    if (next && !slots) {
+      api.slots().then((r) => setSlots(r.data || [])).catch((e) => setError(e.message));
+    }
+  };
+
+  const bookSlot = async (start) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.bookCall(detail.id, start);
+      setShowBook(false);
+      await refresh();
+    } catch (e) { setError(e.message); } finally { setBusy(false); }
+  };
 
   const loadThreads = (keepSelection = true) => {
     return api.threads()
@@ -152,20 +172,55 @@ export default function Conversations() {
                   <div className="text-[12px] text-accent mt-1">⚠ {detail.handoff_reason || 'The agent flagged this thread for you'}</div>
                 )}
               </div>
-              <button
-                disabled={busy}
-                onClick={() => setTakeover(!detail.human_takeover)}
-                className={`shrink-0 rounded-lg px-3 py-1.5 text-[12px] font-medium border transition-colors ${
-                  detail.human_takeover
-                    ? 'bg-blue/10 border-blue/30 text-blue hover:bg-blue/20'
-                    : 'bg-surface-2 border-border text-text-dim hover:text-text'
-                }`}
-              >
-                {detail.human_takeover ? 'You are in control — release' : 'Take over this thread'}
-              </button>
+              <div className="shrink-0 flex gap-2">
+                <button
+                  disabled={busy}
+                  onClick={openBook}
+                  className={`rounded-lg px-3 py-1.5 text-[12px] font-medium border transition-colors ${
+                    showBook
+                      ? 'bg-green/10 border-green/30 text-green hover:bg-green/20'
+                      : 'bg-surface-2 border-border text-text-dim hover:text-text'
+                  }`}
+                >
+                  Book a call
+                </button>
+                <button
+                  disabled={busy}
+                  onClick={() => setTakeover(!detail.human_takeover)}
+                  className={`rounded-lg px-3 py-1.5 text-[12px] font-medium border transition-colors ${
+                    detail.human_takeover
+                      ? 'bg-blue/10 border-blue/30 text-blue hover:bg-blue/20'
+                      : 'bg-surface-2 border-border text-text-dim hover:text-text'
+                  }`}
+                >
+                  {detail.human_takeover ? 'You are in control — release' : 'Take over this thread'}
+                </button>
+              </div>
             </div>
 
             {error && <div className="mx-4 mt-2 bg-accent/10 border border-accent/30 text-accent text-[12px] rounded-lg px-3 py-2">{error}</div>}
+
+            {showBook && (
+              <div className="mx-4 mt-2 border border-green/30 bg-green/5 rounded-lg p-3">
+                <div className="text-[11px] uppercase tracking-widest text-text-muted mb-2">
+                  Real Cal.com availability — booking {detail.lead_name} into one of these
+                </div>
+                {slots === null ? (
+                  <div className="text-[12px] text-text-dim">Loading slots…</div>
+                ) : slots.length === 0 ? (
+                  <div className="text-[12px] text-text-dim">No open slots in the next 7 days — free up your Cal.com availability.</div>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {slots.map((s, i) => (
+                      <button key={i} disabled={busy} onClick={() => bookSlot(s.start)}
+                        className="bg-surface border border-border rounded-lg px-3 py-1.5 text-[12px] text-text-dim hover:text-text hover:border-green/50 disabled:opacity-40 transition-colors">
+                        {new Date(s.start).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
             {detail.agent_events?.length > 0 && (
               <div className="mx-4 mt-2 border border-border rounded-lg bg-surface overflow-hidden">
