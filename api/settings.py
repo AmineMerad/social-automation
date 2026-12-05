@@ -17,10 +17,9 @@ router = APIRouter(prefix="/settings", tags=["settings"], dependencies=[Depends(
 
 ENV_PATH = BASE_DIR / ".env"
 
-# "Ledgerwise <amine@acme.com>" or plain "amine@acme.com"
-FROM_RE = re.compile(
-    r"^(?:[^<>]*<)?[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}>(?: .*)?$"
-)
+# "Ledgerwise <amine@acme.com>" or plain "amine@acme.com" — both accepted
+_ADDR = r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"
+FROM_RE = re.compile(rf"^(?:[^<>]*<{_ADDR}>|{_ADDR})$")
 
 
 def _env_upsert(key: str, value: str) -> None:
