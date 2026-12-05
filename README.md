@@ -93,6 +93,24 @@ team votes on each idea; once every non-rejected idea is decided, the plan
 finalizes and the agent generates caption sets per channel (LinkedIn / X /
 Instagram / TikTok) in Ledgerwise's voice. Team approval gates every step.
 
+## Calls & the calendar
+
+Booking runs on the team's real Cal.com availability (`integrations/calcom.py`
+— API v2; the event type, e.g. "Intro call, 30m", is configured once in
+Settings → Calendar). Three booking paths, all recorded on the Calls page and
+on the lead's Journey timeline:
+
+1. **The agent books** — a prospect who wants a call gets real open slots
+   offered in the reply; when they confirm a time that was actually offered
+   (the exact ISO times are stored on the outbound message), the agent books
+   it via Cal.com. A confirm for a time we never offered goes to a human.
+2. **The team books** — open any conversation in the Inbox → **Book a call**
+   → click one of the next 7 days' real slots; the lead is booked in Cal.com,
+   the thread flips to `booked`, and the call shows with its
+   `cal.com/booking/<uid>` link.
+3. **Directly in Cal.com** — works as always, but stays invisible to the
+   platform (no thread linkage), so use it only for non-lead meetings.
+
 ## The client's rules, enforced in code (`core/rules.py`)
 
 | # | Rule | Enforcement |
@@ -132,7 +150,7 @@ that produced them, so history survives restarts.
 | Orchestration | LangGraph | Three capability graphs + goal router |
 | Tracing | LangSmith | Free dev tier; complements the `agent_events` audit table |
 | Backend | FastAPI + SQLAlchemy / SQLite | Survives deploys on a volume |
-| Dashboard | React + Vite | Light theme; Leads / Lead detail / Email review / Inbox / Calls / Runs / Content / Settings |
+| Dashboard | React + Vite | Light theme; Leads / Lead detail (with the research → email → call Journey timeline) / Email review / Inbox (book a call) / Calls / Runs / Content / Settings |
 | Deploy | Docker → Render | One service: the image serves API + dashboard; free tier (ephemeral disk documented in `render.yaml`) |
 
 ## Quick start
@@ -157,9 +175,9 @@ Or with the Makefile: `make init && make dev` (both servers), `make check`,
 |---|---|
 | `GROQ_API_KEY` | console.groq.com |
 | `APIFY_API_TOKEN` | apify.com → Settings → API & Integrations |
-| `RESEND_API_KEY` + `RESEND_FROM` | resend.com (verified sender) |
+| `RESEND_API_KEY` + `RESEND_FROM` | resend.com — set from **Settings → Email** in the dashboard (domain verified at resend.com/domains first) |
 | `REPLY_INBOX_WEBHOOK_SECRET` | Resend → Webhooks → signing secret (svix) |
-| `CALCOM_API_KEY` + `CALCOM_EVENT_TYPE_ID` | cal.com → Settings → Developer |
+| `CALCOM_API_KEY` + `CALCOM_EVENT_TYPE_ID` | cal.com → Settings → Developer — set from **Settings → Calendar** in the dashboard (it can list your event types to pick the id) |
 | `LANGSMITH_API_KEY` + `LANGSMITH_TRACING=true` | smith.langchain.com (optional) |
 | `MAX_DISCOVERY_RUNS_PER_DAY`, `DISCOVERY_SOFT_BUDGET_USD` | optional cost guardrails |
 | `DASHBOARD_API_KEY` | optional: require it as a login for the dashboard |
