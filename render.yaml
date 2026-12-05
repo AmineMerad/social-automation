@@ -44,9 +44,9 @@ services:
       - key: RESEARCH_BACKEND
         value: apify
       - key: MAX_DISCOVERY_RUNS_PER_DAY
-        value: "3"
+        sync: false           # set at deploy time (e.g. 5); dashboard-editable
       - key: DISCOVERY_SOFT_BUDGET_USD
-        value: "3.0"
+        sync: false
       - key: DASHBOARD_API_KEY
         sync: false            # optional: shared login for the dashboard
 
