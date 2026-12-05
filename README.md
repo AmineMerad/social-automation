@@ -1,91 +1,139 @@
-# Ledgerwise — AI Lead Platform
+# Ledgerwise — AI GTM Platform
 
-AI platform for Ledgerwise (a US bookkeeping firm for e-commerce brands) that
-researches real companies, qualifies them with sources, drafts personal first
-emails, answers replies, and books calls — with the sales team in control of
-everything. Plus a content pipeline: Ledgerwise's own social content,
-proposed by the agent and approved by the team.
+AI platform for **Ledgerwise**, a US bookkeeping firm serving e-commerce brands
+($1M–$10M revenue, 5–50 employees). It researches real companies with sources,
+qualifies them against the client's ICP, drafts grounded first emails, answers
+prospect replies, and books calls — **with the sales team in control of every
+outbound action**. It also runs Ledgerwise's own content pipeline: post ideas
+proposed by the agent, captions generated per channel, approved by the team.
 
-The AI capabilities are chained by LangGraph graphs (`orchestration/`);
-traced with LangSmith when enabled.
+## How it fits together
 
-## The pipeline
-
-```
-1. RESEARCH   Web search over ICP signals (funding, finance hiring,
-              channel growth) → candidates extracted → their sites
-              batch-crawled (Apify, one run for all pages; Firecrawl
-              fallback). Every fact stored carries its source URL +
-              verbatim quote.
-
-2. QUALIFY    Score 0-100. Every reason cites a research fact (source + quote).
-              Unsourced reasons are dropped in code.
-
-3. WRITE      First email drafted from research facts only. Each factual
-              claim is mapped back to a fact id (grounding list).
-
-4. REVIEW     Nothing sends without a human: approve as-is, edit, or reject.
-              Edits are re-grounded against the stored facts.
-
-5. REPLY      Prospects reply (Resend inbound webhook). Rule engine first:
-              "stop/unsubscribe" → blocklisted forever, thread closed.
-              Then the agent classifies (booking intent / booking confirmed /
-              question / objection / bot question / not interested), answers
-              grounded in the Ledgerwise context, offers real Cal.com slots,
-              and books verified slots. Low confidence, ambiguity, pricing
-              questions it can't answer, anything unusual → handed to a human.
-
-6. BOOK       Cal.com API: real open slots, real bookings, visible in the
-              dashboard with the booking link.
-```
-
-## The five client rules, enforced in code (`core/rules.py`)
-
-| Rule | Enforcement |
-|---|---|
-| Never quote a price | Regex gate on every outbound draft + every agent reply; failing send is refused and flagged |
-| Never claim what isn't true | Facts stored only with source; drafts must map claims→facts; human edits are re-grounded |
-| Stop → never contact again | `blocklist` table checked before every send and reply; "remove me" detection catches variants |
-| Honest about being a bot | `bot_question` classification gets an honest auto-reply; never denied |
-| Unsure → human | Confidence threshold + explicit `unsure` flag; thread flagged `needs_human`, agent stands down |
-
-## Stack
-
-- **Text LLM:** Groq (llama-3.3-70b) — free tier
-- **Research:** Apify (Google Search Scraper + Website Content Crawler) — one actor run per phase, batched; Firecrawl kept as a fallback backend
-- **Email:** Resend (send + inbound webhook)
-- **Booking:** Cal.com API v2 (free)
-- **Backend:** FastAPI + SQLAlchemy/SQLite
-- **Dashboard:** React + Vite (dark UI, non-technical friendly)
-- **Deploy:** Docker / Railway
-
-## Orchestration: one GTM platform, many capabilities (`orchestration/`)
-
-The platform's AI capabilities are chained by **LangGraph** graphs — the
-control flow lives in `orchestration/`, the capability code in `core/` and
-`agents/` (graphs route state; they don't reimplement):
+Three AI capabilities, chained by **LangGraph** graphs (`orchestration/`).
+Control flow lives in the graphs; capability code lives in `core/` and
+`agents/` — graphs route state, they don't reimplement anything. Every graph
+step is traced to **LangSmith** (when tracing is enabled) and logged to an
+`agent_events` audit table in the database.
 
 ```mermaid
 flowchart LR
-    G["gtm.run_goal(goal)"] --> R{"route"}
-    R -- "find leads" --> L["lead_pipeline"]
-    R -- "propose content" --> C["content_pipeline"]
-    R -- "inbound reply" --> P["reply_pipeline"]
-    L --> L1["discover"] --> L2["research"] --> L3["qualify"] --> L4["draft"] --> H["human review gate"]
-    P --> P1["rule gate"] --> P2["classify"] --> P3{"route"}
-    P3 -- "stop" --> P4["blocklist"]
-    P3 -- "unsure" --> P5["handoff"]
-    P3 -- "booking" --> P6["slots / book"]
-    P3 -- "question" --> P7["answer"] --> H2["send gate"]
+    subgraph ENTRY["orchestration/gtm.py — run_goal(goal)"]
+        G["route to capability"]
+    end
+
+    G -->|find leads| LP["lead_pipeline"]
+    G -->|inbound reply| RP["reply_pipeline"]
+    G -->|propose content| CP["content_pipeline"]
+
+    LP --> HG1["HUMAN GATE<br/>email review"]
+    RP --> HG2["HUMAN GATE<br/>low confidence / takeover"]
+    CP --> HG3["HUMAN GATE<br/>idea voting"]
+
+    HG1 --> SEND["Resend<br/>approved email only"]
+    SEND --> RP
+
+    LP & RP & CP -. trace .- LS["LangSmith"]
+    LP & RP & CP -. events .- DB[("agent_events +<br/>discovery_runs ledger")]
 ```
 
-- `lead_pipeline` — discover → research → qualify → draft; ends at the human review gate
-- `reply_pipeline` — every inbound reply: rule gate first, classify, then block / handoff / slots / book / answer
-- `content_pipeline` — content idea proposals for Ledgerwise's own social presence; ends at the team voting gate
+## The lead pipeline
 
-Capabilities failing (missing key, rate limit) degrade to a human handoff
-instead of crashing the run. Tracing goes to LangSmith when
-`LANGSMITH_TRACING=true` + `LANGSMITH_API_KEY` are set (free dev tier).
+`orchestration/lead_pipeline.py` — discover → research → qualify → draft.
+The graph ends at the review queue: nothing sends without a human.
+
+```mermaid
+flowchart TD
+    START((START)) --> DISC["discover<br/>11 ICP-signal queries (funding, finance hiring,<br/>channel growth, listicle surfaces)<br/>+ listicle mining: crawl 'Top N DTC brands'<br/>articles, extract every named brand<br/>+ size-hint & non-US TLD filters"]
+    DISC -->|"error → END"| X1((END))
+    DISC --> RES["research<br/>batch-crawl each candidate's site<br/>(Apify Website Content Crawler —<br/>one run for all pages)<br/>every fact: source URL + verbatim quote"]
+    RES -->|"error → END"| X2((END))
+    RES --> QUAL["qualify<br/>1. ICP size gate in code:<br/>public/IPO · >50 employees · >$10M revenue<br/>→ disqualified with the fact quoted<br/>2. LLM score 0-100,<br/>every reason cites fact indices"]
+    QUAL --> DRAFT["draft<br/>first email from researched facts only;<br/>each claim mapped to a fact id;<br/>price-language regex gate"]
+    DRAFT --> X3((END))
+    X3 -.-> RV["→ human review queue<br/>(approve / edit / reject)"]
+```
+
+Discovery deliberately over-samples (2× the target): roughly 40–50% of
+candidate sites block datacenter crawlers, so the research stage works on the
+sites it can actually read.
+
+## The reply pipeline
+
+`orchestration/reply_pipeline.py` — every inbound email (Resend
+`email.received` webhook, svix-verified) flows through this graph:
+
+```mermaid
+flowchart TD
+    START((START)) --> GATE["gate — rule engine in code<br/>'stop / unsubscribe / remove me' →<br/>blocklist forever, thread closed"]
+    GATE -->|"stop detected"| BLOCK["block_lead<br/>blocklist table checked before<br/>every future send and reply"]
+    GATE -->|"existing contact"| RESOLVE["resolve_lead"]
+    GATE -->|"unknown sender"| HAND1["handoff → needs_human"]
+    RESOLVE --> THREAD["open_thread<br/>record inbound on the thread"]
+    THREAD --> CLASS["classify (LLM)<br/>booking_intent · booking_confirmed ·<br/>question · objection · bot_question ·<br/>not_interested · unsure"]
+    CLASS -->|"not_interested / unsure /<br/>low confidence"| HAND2["handoff → needs_human<br/>agent stands down"]
+    CLASS -->|"bot_question"| HONEST["answer — honestly:<br/>'I'm an AI assistant working with<br/>Ledgerwise's team…' — never denied"]
+    CLASS -->|"objection / question"| ANSWER["answer — grounded in the<br/>Ledgerwise context"]
+    CLASS -->|"booking_intent"| SLOTS["offer_slots<br/>real Cal.com availability"]
+    CLASS -->|"booking_confirmed"| BOOK["book_call<br/>Cal.com API v2 — verified slot only"]
+    BLOCK --> X((END))
+    HAND1 & HAND2 & HONEST & ANSWER & SLOTS & BOOK --> X
+```
+
+`bot_question` classification gets an honest answer by rule, not by prompt
+hope — the agent never denies being an AI. Anything ambiguous (an odd reply, a
+pricing question the agent can't answer from context, a misrouted confirm)
+lands on the `needs_human` handoff and appears in the dashboard Inbox, where a
+human can take over the thread.
+
+## The content pipeline
+
+`orchestration/content_pipeline.py` — the agent proposes on-ICP post ideas
+(payout schedules, inventory accruals, what VCs ask about your books…). The
+team votes on each idea; once every non-rejected idea is decided, the plan
+finalizes and the agent generates caption sets per channel (LinkedIn / X /
+Instagram / TikTok) in Ledgerwise's voice. Team approval gates every step.
+
+## The client's rules, enforced in code (`core/rules.py`)
+
+| # | Rule | Enforcement |
+|---|---|---|
+| 0 | Customer is $1M–$10M, 5–50 employees, US | ICP size gate at discovery (size-hint regexes, non-US TLDs) **and** at qualification (`icp_size_gate` disqualifies with the fact quoted — public/IPO, >50 employees, >$10M revenue). Funding amounts never trip it — raising money is a warm signal |
+| 1 | Never quote a price | Regex gate on every outbound draft and every agent reply; a failing send is refused and flagged |
+| 2 | Never claim what isn't true | Facts stored only with source; draft claims map to fact ids; human edits are re-grounded against stored facts |
+| 3 | Stop → never contact again | `blocklist` table checked before every send and reply; stop-detection catches variants ("remove me", "unsubscribe", …) |
+| 4 | Honest about being a bot | `bot_question` classification gets an honest auto-reply — never denied |
+| 5 | Unsure → human | Confidence threshold + explicit `unsure` flag; thread flagged `needs_human`, agent stands down |
+
+## Guardrails on cost
+
+Discovery is the only stage that bills per-run (Apify), so it's rate-limited
+in `core/usage.py`:
+
+- **One live run at a time** — a second request is refused with the current run's status
+- **Max 3 runs per 24h** (`MAX_DISCOVERY_RUNS_PER_DAY`)
+- **Soft budget stop** — the platform checks live Apify usage and refuses to
+  start a run when remaining credit falls below `DISCOVERY_SOFT_BUDGET_USD`
+  (default $3.50 of Apify's $5/month credit), so a run can never burn the
+  whole monthly credit
+
+Every run is recorded in a `discovery_runs` ledger (candidates → researched →
+qualified → drafted funnel counts, per-run events, budget snapshot before/after)
+and is visible on the dashboard's **Runs** page. Leads carry the `discovery_run_id`
+that produced them, so history survives restarts.
+
+## Stack
+
+| Layer | Choice | Notes |
+|---|---|---|
+| Text LLM | Groq — `openai/gpt-oss-120b` (main), `openai/gpt-oss-20b` (fast) | Free tier |
+| Research | Apify — Google Search Scraper + Website Content Crawler | One actor run per phase, batched; Firecrawl kept as fallback (`RESEARCH_BACKEND=firecrawl`) |
+| Email | Resend | Send + inbound `email.received` webhook (svix) |
+| Booking | Cal.com API v2 | Real slots, real bookings |
+| Orchestration | LangGraph | Three capability graphs + goal router |
+| Tracing | LangSmith | Free dev tier; complements the `agent_events` audit table |
+| Backend | FastAPI + SQLAlchemy / SQLite | Survives deploys on a volume |
+| Dashboard | React + Vite | Light theme; Leads / Lead detail / Email review / Inbox / Calls / Runs / Content |
+| Deploy | Docker → Railway | Volume for `/app/data` so the SQLite DB persists |
 
 ## Quick start
 
@@ -100,6 +148,9 @@ cp .env.example .env          # fill in the keys (see below)
 cd dashboard && npm install && npm run dev          # dev UI on :5173
 ```
 
+Or with the Makefile: `make init && make dev` (both servers), `make check`,
+`make evals`, `make gate`.
+
 ### Keys (.env)
 
 | Key | Where |
@@ -109,8 +160,11 @@ cd dashboard && npm install && npm run dev          # dev UI on :5173
 | `RESEND_API_KEY` + `RESEND_FROM` | resend.com (verified sender) |
 | `RESEND_WEBHOOK_SECRET` | Resend → Webhooks → signing secret |
 | `CALCOM_API_KEY` + `CALCOM_EVENT_TYPE_ID` | cal.com → Settings → Developer |
+| `LANGSMITH_API_KEY` + `LANGSMITH_TRACING=true` | smith.langchain.com (optional) |
+| `MAX_DISCOVERY_RUNS_PER_DAY`, `DISCOVERY_SOFT_BUDGET_USD` | optional cost guardrails |
+| `DASHBOARD_API_KEY` | optional: require it as a login for the dashboard |
 
-### Webhooks (for the reply/booking flow in production)
+### Webhooks (reply / booking flow in production)
 
 - Resend "email.received" → `POST /webhooks/resend` (svix signature verified)
 - Cal.com booking events → `POST /webhooks/calcom`
@@ -119,37 +173,52 @@ cd dashboard && npm install && npm run dev          # dev UI on :5173
 
 ```bash
 python main.py leads discover --target 30   # research 30 real companies
-python main.py leads qualify --all          # score them
+python main.py leads qualify --all          # score them (size gate first)
 python main.py leads draft --all            # draft first emails
 python main.py reply simulate founder@x.com "yes let's talk"   # test the agent
+python main.py plan propose --count 6       # content: ideas → vote → generate
 python -m evals.run_evals --agent           # run the reply eval set
 ```
 
+The same actions exist in the dashboard (Leads → Discover, Review, Inbox,
+Calls, Plans, Runs) — discovery there runs server-side, so a run survives
+page reloads.
+
 ## Evals and the merge gate
 
-- `evals/run_evals.py` — deterministic rule-engine tests (price ban, stop
-  detection, bot question) + a labelled reply test set run through the
-  real agent; accuracy is written to `evals/results.json`.
-- **Merge gate**: `python -m evals.run_evals --agent --gate` fails (exit 1)
-  unless the run meets `evals/baseline.json` — rules 100%, safety cases
-  (blocklist / no-price / bot-honesty) zero-tolerance, accuracy ≥ baseline,
-  and the labelled set may not silently shrink. Runs automatically on
-  every PR via `.github/workflows/evals.yml`; without a key it runs in
-  loud mock mode so the repo stays green.
-- **Judge calibration**: `evals/judge.py` scores drafts (groundedness,
-  tone, no-price) but must first agree with the human-rated sample in
-  `evals/judge_cases.json`; below the agreement threshold its scores
-  don't count and the gate fails.
-- Update the baseline deliberately, in the same PR that changes the
-  numbers, with the why in the description.
+Three layers (`evals/`), wired as a CI merge gate:
+
+1. **Deterministic rule tests** (`evals/run_evals.py`) — price-ban regexes,
+   stop-detection variants, bot-question detection, plus 8 ICP size-gate
+   cases: **22/22** (no LLM involved, so these are exact).
+2. **Labelled reply test set** — 35+ realistic prospect replies (interested,
+   price question, objection, unsubscribe, bot question, ambiguous, booking
+   confirm…), each with the expected classification and final action, run
+   through the real agent against a temp database with mocked network edges.
+   Latest: **34/35 (97.1%)**.
+3. **Draft-quality judge calibration** (`evals/judge.py`) — an LLM judge
+   scores drafts on groundedness, tone and no-price, but only counts once it
+   agrees with the human-rated sample in `evals/judge_cases.json`.
+
+**Merge gate**: `python -m evals.run_evals --agent --gate` fails (exit 1)
+unless the run meets `evals/baseline.json` — rules 100%, safety cases
+(blocklist / no-price / bot-honesty) zero-tolerance, accuracy ≥ baseline, and
+the labelled set may not silently shrink. Runs automatically on every PR via
+`.github/workflows/evals.yml`; without a `GROQ_API_KEY` secret it runs in
+loud mock mode so the repo stays green until the key lands.
+
+Update the baseline deliberately, in the same PR that changes the numbers,
+with the why in the PR description.
 
 ## Project layout
 
 ```
-core/           config, db, llm, rules, research, qualify, outreach, ledgerwise context
+core/           config, db, llm, rules (client rules + ICP gate), research,
+                qualify, outreach, planning/content, ledgerwise context, usage
 agents/         reply agent (classification, rules, booking, handoff)
+orchestration/  LangGraph graphs: gtm router, lead/reply/content pipelines
 integrations/   apify, firecrawl (fallback), resend, calcom clients
-api/            FastAPI: leads, drafts, threads, calls, webhooks
-dashboard/      React UI (Leads / Email review / Inbox / Calls)
-evals/          rule + agent eval harness
+api/            FastAPI: leads, drafts, threads, calls, plans, runs, webhooks
+dashboard/      React UI (Home / Leads / Review / Inbox / Calls / Runs / Plans)
+evals/          rule + agent eval harness, judge calibration, baseline
 ```
