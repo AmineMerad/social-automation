@@ -21,6 +21,11 @@ export default function Review() {
   };
   useEffect(load, []);
 
+  const [emailConfigured, setEmailConfigured] = useState(true);
+  useEffect(() => {
+    api.emailSettings().then((r) => setEmailConfigured(r.data.configured)).catch(() => {});
+  }, []);
+
   const approve = async (draft, edited) => {
     setBusyId(draft.id);
     setError(null);
@@ -57,6 +62,18 @@ export default function Review() {
           Nothing goes out without a human here. Approve as-is, edit, or reject.
         </p>
       </div>
+
+      {!emailConfigured && (
+        <div className="bg-accent/10 border border-accent/30 text-text text-sm rounded-lg px-4 py-3 mb-6">
+          <span className="text-accent font-medium">Email sending is not configured yet</span>
+          <span className="text-text-dim"> — drafts can be reviewed but approvals will fail until </span>
+          <span className="font-mono text-[12px]">RESEND_API_KEY</span>
+          <span className="text-text-dim"> and </span>
+          <span className="font-mono text-[12px]">RESEND_FROM</span>
+          <span className="text-text-dim"> are set. </span>
+          <Link to="/settings" className="text-accent hover:underline">Configure email →</Link>
+        </div>
+      )}
 
       {notice && <div className="bg-green/10 border border-green/30 text-green text-sm rounded-lg px-4 py-3 mb-6">{notice}</div>}
       {error && <div className="bg-accent/10 border border-accent/30 text-accent text-sm rounded-lg px-4 py-3 mb-6">{error}</div>}
