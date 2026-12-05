@@ -12,7 +12,7 @@ proposed by the agent, captions generated per channel, approved by the team.
 Three AI capabilities, chained by **LangGraph** graphs (`orchestration/`).
 Control flow lives in the graphs; capability code lives in `core/` and
 `agents/` — graphs route state, they don't reimplement anything. Every graph
-step is traced to **LangSmith** (when tracing is enabled) and logged to an
+step is traced to **LangSmith** (tracing enabled) and logged to an
 `agent_events` audit table in the database.
 
 ```mermaid
@@ -225,9 +225,7 @@ loud mock mode so the repo stays green until the key lands.
    passed or failed — open the run in Actions and download `eval-reports`
    to see exactly which cases moved.
 
-To give the gate its real LLM: GitHub repo → **Settings → Secrets and
-variables → Actions → New repository secret**, name `GROQ_API_KEY`, value
-from console.groq.com. The judge's own accuracy ceiling stays calibrated
+The CI gate have its LLM in the GitHub repo The judge's own accuracy ceiling stays calibrated
 by `evals/judge_cases.json` regardless of which model runs it.
 
 Update the baseline deliberately, in the same PR that changes the numbers,
