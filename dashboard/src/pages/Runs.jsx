@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { LeadStatusBadge } from '../components/lead/badges';
 
@@ -10,6 +10,7 @@ export default function Runs() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [busyId, setBusyId] = useState(null);
+  const [searchParams] = useSearchParams();
 
   const load = () => {
     api.runs()
@@ -18,6 +19,14 @@ export default function Runs() {
       .finally(() => setLoading(false));
   };
   useEffect(load, []);
+
+  // deep link: /runs?run=N expands that run (used from a lead's provenance link)
+  useEffect(() => {
+    const runId = searchParams.get('run');
+    if (runId) {
+      fetch(`/api/runs/${runId}`).then((r) => r.json()).then((r) => setDetail(r.data)).catch(() => {});
+    }
+  }, [searchParams]);
 
   const toggleDetail = (id) => {
     if (detail?.id === id) { setDetail(null); return; }

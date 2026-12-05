@@ -64,6 +64,17 @@ export default function LeadDetail() {
     return <div className="p-8 text-text-dim text-sm">Loading…</div>;
   }
 
+  const TRAIL_STYLE = {
+    research: 'bg-surface-2 text-text-muted border-border',
+    qualify: 'bg-surface-2 text-text-muted border-border',
+    draft: 'bg-surface-2 text-text-muted border-border',
+    classify: 'bg-blue/10 text-blue border-blue/30',
+    blocklist: 'bg-accent/10 text-accent border-accent/30',
+    handoff: 'bg-yellow/10 text-yellow border-yellow/30',
+    booking: 'bg-green/10 text-green border-green/30',
+    reply: 'bg-blue/10 text-blue border-blue/30',
+  };
+
   return (
     <div className="p-8 max-w-[1100px]">
       <Link to="/leads" className="text-text-dim text-[12px] hover:text-text transition-colors">← All leads</Link>
@@ -75,6 +86,17 @@ export default function LeadDetail() {
             <a href={lead.website_url} target="_blank" rel="noreferrer" className="hover:text-text transition-colors">{lead.domain}</a>
             <LeadStatusBadge status={lead.status} />
           </div>
+          {lead.source_of_truth && (
+            <div className="text-[12px] text-text-muted mt-2">
+              Found via the search: <span className="text-text-dim italic">“{lead.source_of_truth}”</span>
+              {lead.discovery_run_id && (
+                <Link to={`/runs?run=${lead.discovery_run_id}`}
+                  className="ml-2 text-blue hover:underline">
+                  Run #{lead.discovery_run_id} in Run history →
+                </Link>
+              )}
+            </div>
+          )}
         </div>
         <div className="flex items-center gap-4">
           <div className="text-right">
@@ -129,6 +151,29 @@ export default function LeadDetail() {
             </ul>
           </section>
 
+          {(lead.signals || []).length > 0 && (
+            <section className="bg-surface border border-border rounded-xl p-5">
+              <h2 className="text-[10px] text-text-muted uppercase tracking-widest font-medium mb-3">Warm signals · why now</h2>
+              <ul className="space-y-3">
+                {lead.signals.map((sg, i) => (
+                  <li key={i} className="text-sm leading-relaxed">
+                    <div className="flex items-center gap-2 mb-0.5">
+                      <span className={`text-[9px] uppercase tracking-widest px-1.5 py-0.5 rounded border ${
+                        sg.category === 'hiring_finance' ? 'bg-yellow/10 text-yellow border-yellow/30'
+                        : sg.category === 'raised_money' ? 'bg-green/10 text-green border-green/30'
+                        : sg.category === 'new_channels' ? 'bg-blue/10 text-blue border-blue/30'
+                        : 'bg-surface-2 text-text-muted border-border'
+                      }`}>{(sg.category || 'other').replace(/_/g, ' ')}</span>
+                      <span className="text-text">{sg.signal}</span>
+                    </div>
+                    {sg.quote && <div className="text-[11px] text-text-muted italic">“{sg.quote}”</div>}
+                    {sg.source_url && <a href={sg.source_url} target="_blank" rel="noreferrer" className="text-[11px] text-blue hover:underline">{sg.source_url}</a>}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
           <section className="bg-surface border border-border rounded-xl p-5">
             <h2 className="text-[10px] text-text-muted uppercase tracking-widest font-medium mb-3">Contact</h2>
             <div className="text-sm text-text-dim">
@@ -175,6 +220,23 @@ export default function LeadDetail() {
           </section>
         </div>
       </div>
+
+      {(lead.events || []).length > 0 && (
+        <section className="bg-surface border border-border rounded-xl p-5 mt-6">
+          <h2 className="text-[10px] text-text-muted uppercase tracking-widest font-medium mb-3">
+            Agent trail — every decision, newest first
+          </h2>
+          <div className="divide-y divide-border/60">
+            {lead.events.map((e) => (
+              <div key={e.id} className="py-1.5 flex items-baseline gap-2 text-[12px]">
+                <span className="text-text-muted shrink-0 font-mono text-[11px]">{(e.created_at || '').slice(0, 19).replace('T', ' ')}</span>
+                <span className={`shrink-0 uppercase tracking-wider text-[9px] px-1.5 py-0.5 rounded border ${TRAIL_STYLE[e.type] || TRAIL_STYLE.research}`}>{e.type}</span>
+                <span className="text-text-dim min-w-0">{e.summary}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

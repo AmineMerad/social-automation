@@ -27,6 +27,7 @@ def _lead_detail(lead: db.Lead) -> dict:
         "status": lead.status,
         "disqualification_note": lead.disqualification_note,
         "source_of_truth": lead.source_of_truth,
+        "discovery_run_id": lead.discovery_run_id,
         "created_at": str(lead.created_at),
         "updated_at": str(lead.updated_at),
         "facts": json.loads(lead.facts_json or "[]"),
@@ -75,6 +76,19 @@ def get_lead(lead_id: int):
             "status": d.status, "approved_by": d.approved_by,
             "human_note": d.human_note, "created_at": str(d.created_at),
         } for d in drafts]
+        # The agent's decision trail for this lead (research/qualify/draft/
+        # classify/booking/handoff) — the same audit story the inbox shows.
+        evs = (
+            s.query(db.AgentEvent)
+            .filter(db.AgentEvent.lead_id == lead_id)
+            .order_by(db.AgentEvent.created_at.desc())
+            .limit(30)
+            .all()
+        )
+        detail["events"] = [{
+            "id": e.id, "type": e.event_type, "summary": e.summary,
+            "created_at": str(e.created_at),
+        } for e in evs]
         return detail
 
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { ScoreBadge, LeadStatusBadge } from '../components/lead/badges';
 
@@ -15,6 +15,7 @@ const STATUS_FILTERS = [
 
 export default function Leads() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const [leads, setLeads] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -227,6 +228,7 @@ export default function Leads() {
                 <th className="px-4 py-3 font-medium">Score</th>
                 <th className="px-4 py-3 font-medium">Contact</th>
                 <th className="px-4 py-3 font-medium">Status</th>
+                <th className="px-4 py-3 font-medium">Found via</th>
                 <th className="px-4 py-3 font-medium">Why</th>
               </tr>
             </thead>
@@ -234,9 +236,11 @@ export default function Leads() {
               {leads.map((l) => {
                 const top = (l.fit_reasons || [])[0];
                 return (
-                  <tr key={l.id} className="border-b border-border last:border-0 hover:bg-surface-2 transition-colors">
+                  <tr key={l.id} onClick={() => navigate(`/leads/${l.id}`)}
+                    className="border-b border-border last:border-0 hover:bg-surface-2 transition-colors cursor-pointer"
+                    title="Open the full lead — research, sources, draft">
                     <td className="px-4 py-3">
-                      <Link to={`/leads/${l.id}`} className="text-text font-medium hover:text-accent transition-colors">{l.name}</Link>
+                      <Link to={`/leads/${l.id}`} onClick={(e) => e.stopPropagation()} className="text-text font-medium hover:text-accent transition-colors">{l.name}</Link>
                       <div className="text-[11px] text-text-muted mt-0.5">{l.domain}</div>
                     </td>
                     <td className="px-4 py-3"><ScoreBadge score={l.fit_score} /></td>
@@ -245,6 +249,14 @@ export default function Leads() {
                       <div className="text-[11px] text-text-muted">{l.contact_title || ''}</div>
                     </td>
                     <td className="px-4 py-3"><LeadStatusBadge status={l.status} /></td>
+                    <td className="px-4 py-3">
+                      <div className="text-[12px] text-text-dim max-w-[220px] truncate"
+                        title={l.source_of_truth || ''}>
+                        {l.source_of_truth
+                          ? <>“{l.source_of_truth}”</>
+                          : <span className="text-text-muted">—</span>}
+                      </div>
+                    </td>
                     <td className="px-4 py-3">
                       {top ? (
                         <div className="text-[12px] text-text-dim max-w-[380px] truncate">{top.reason}</div>
