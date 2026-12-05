@@ -133,7 +133,7 @@ that produced them, so history survives restarts.
 | Tracing | LangSmith | Free dev tier; complements the `agent_events` audit table |
 | Backend | FastAPI + SQLAlchemy / SQLite | Survives deploys on a volume |
 | Dashboard | React + Vite | Light theme; Leads / Lead detail / Email review / Inbox / Calls / Runs / Content / Settings |
-| Deploy | Docker → Railway | Volume for `/app/data` so the SQLite DB persists |
+| Deploy | Docker → Render | One service: the image serves API + dashboard; free tier (ephemeral disk documented in `render.yaml`) |
 
 ## Quick start
 

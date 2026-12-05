@@ -47,14 +47,20 @@ the discovery queries in `core/research.py` once — that's normal.
   the prospect inbox, watch the reply agent classify + answer; simulator
   (`Inbox → + simulate reply`) covers the rest.
 
-## 3. Deploy (~1 h)
+## 3. Deploy (~1 h, Render)
 
-- Railway → new project → deploy from GitHub (Dockerfile is detected).
-- Add a volume for `/app/data` (SQLite must survive deploys).
-- Set the same env vars in Railway; set `RESEND_FROM` to the verified domain.
-- Point the Resend webhook and any Cal.com webhook (`/webhooks/calcom`)
-  at the Railway URL.
-- Verify: `/api/health`, dashboard loads, one end-to-end thread.
+- Render → New → Blueprint → select the repo; `render.yaml` provisions one
+  Docker web service (the image serves the API **and** the dashboard — no
+  separate frontend deploy needed).
+- Set the secret env vars in the Render dashboard (`GROQ_API_KEY`,
+  `APIFY_API_TOKEN`, `RESEND_*`, `CALCOM_*`, optional `DASHBOARD_API_KEY`).
+- Free tier has an **ephemeral disk**: `data/gtm.db` resets on redeploy. For
+  the demo window that's fine; for persistent history add the disk block from
+  `render.yaml` (needs a paid instance tier).
+- Point the Resend webhook (`email.received`) and any Cal.com webhook
+  (`/webhooks/calcom`) at the Render URL. Note: the service spins down after
+  ~15 min idle on free — the first inbound webhook pays a cold start.
+- Verify: `/api/health`, dashboard loads at the service root, one end-to-end thread.
 
 ## 4. CI (~10 min)
 

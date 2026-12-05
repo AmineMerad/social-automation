@@ -18,7 +18,7 @@
 | Booking | Cal.com API v2 | Free, real slots, real bookings |
 | Platform backend | FastAPI + SQLAlchemy/SQLite | Already the codebase pattern; SQLite is enough for this scale and survives deploys on a volume |
 | Dashboard | React + Vite | Existing repo pattern; restyled to a light cream theme of my own so it reads well for a non-technical client |
-| Hosting | Docker → Railway | Repo already Dockerized; Railway runs the image and gives a public URL + webhooks |
+| Hosting | Docker → Render | Repo already Dockerized; Render runs the image, serves API + dashboard from one service, and gives a public URL + webhooks (free tier; disk trade-off documented in `render.yaml`) |
 | AI coding tool | OpenCode (GLM-5.3-Flash) | I directed every design decision; the AI wrote drafts of code, I reviewed, tested and corrected |
 | Orchestration | LangGraph | Chained the capabilities (lead pipeline, reply pipeline, content pipeline) as graphs instead of ad-hoc function calls: control flow separate from capability code, every step logged, failures degrade to a human handoff |
 | Tracing | LangSmith (free dev tier) | Graph-step traces; complements the `agent_events` audit table |
@@ -136,9 +136,9 @@ lead→booked funnel analytics.
 - Apify: $0 to start ($5 free platform credit per month; one discovery run + one batch crawl per 30-40 companies fits well inside it — and the soft budget stop refuses runs before the credit can hit zero)
 - Resend: $0 (free tier: 100 emails/day, 3,000/month — plenty for the demo window)
 - Cal.com: $0 (free plan)
-- Railway: hobby plan, ~$5/mo for the container + volume
+- Render: $0 (free tier: one web service, spins down when idle; a paid tier adds a persistent disk for the SQLite DB)
 
-Total: about $5/month.
+Total: about $0/month on the free tier.
 
 ## What I'd do next with more time
 

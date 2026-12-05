@@ -1,0 +1,58 @@
+# Render blueprint — one service serves the API + the dashboard.
+# The Dockerfile multi-stage-builds the React dashboard and FastAPI serves
+# dashboard/dist, so a single web service deploys the whole platform.
+#
+# Deploy: Render → New → Blueprint → point at this repo, or `render blueprint launch`.
+#
+# Free-tier note: Render's free web service has an EPHEMERAL disk — data/gtm.db
+# resets on every deploy/restart, and the service spins down after ~15 min idle
+# (the first webhook request after idle pays a cold start). For the demo window
+# that's acceptable; for persistent history add `disk` + a paid instance tier:
+#   disk:
+#     name: gtm-data
+#     mountPath: /app/data
+#     sizeGB: 1
+# and set instancePlan: starter.
+
+services:
+  - type: web
+    name: ledgerwise-gtm
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      # ── secrets: set these in the Render dashboard (sync:false) ──
+      - key: GROQ_API_KEY
+        sync: false
+      - key: APIFY_API_TOKEN
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: RESEND_FROM
+        sync: false            # verified sender, e.g. Ledgerwise <you@yourdomain.com>
+      - key: RESEND_WEBHOOK_SECRET
+        sync: false            # from Resend → Webhooks → signing secret
+      - key: CALCOM_API_KEY
+        sync: false            # v2 key, starts with cal_live_
+      - key: CALCOM_EVENT_TYPE_ID
+        sync: false            # python main.py calls event-types lists the ids
+      - key: LANGSMITH_API_KEY
+        sync: false
+      # ── behavior ──
+      - key: RESEARCH_BACKEND
+        value: apify
+      - key: MAX_DISCOVERY_RUNS_PER_DAY
+        value: "3"
+      - key: DISCOVERY_SOFT_BUDGET_USD
+        value: "3.0"
+      - key: DASHBOARD_API_KEY
+        sync: false            # optional: shared login for the dashboard
+
+# After the first deploy:
+#   1. Render service URL → Settings → copy it (e.g. https://ledgerwise-gtm.onrender.com)
+#   2. Resend → Webhooks → email.received → POST https://<url>/webhooks/resend
+#      (svix signature verified; pasting the signing secret into RESEND_WEBHOOK_SECRET)
+#   3. Cal.com notifications (optional) → POST https://<url>/webhooks/calcom
+#   4. Open https://<url>/ — the dashboard is served by the same process.

@@ -75,6 +75,44 @@ export default function LeadDetail() {
     reply: 'bg-blue/10 text-blue border-blue/30',
   };
 
+  // Journey stages: how research became an email, a conversation, a call.
+  // Each stage renders only when its record exists — the chain is the point.
+  const draftsSent = (lead.drafts || []).filter((d) => ['approved', 'sent'].includes(d.status));
+  const classifyEvents = (lead.events || []).filter((e) => e.type === 'classify');
+  const booked = lead.booked_calls || [];
+  const journey = [
+    {
+      label: 'Researched',
+      done: (lead.facts || []).length > 0,
+      detail: `${(lead.facts || []).length} sourced facts`
+        + (lead.discovery_run_id ? ` · via Run #${lead.discovery_run_id}` : ''),
+    },
+    {
+      label: 'First email sent',
+      done: draftsSent.length > 0,
+      detail: draftsSent.length
+        ? `${draftsSent.length} sent — subject “${draftsSent[0].subject || '(no subject)'}”`
+        : (lead.drafts || []).some((d) => d.status === 'draft')
+          ? 'draft awaiting approval'
+          : 'not sent yet',
+    },
+    {
+      label: 'Prospect replies handled',
+      done: classifyEvents.length > 0,
+      detail: classifyEvents.length
+        ? classifyEvents.slice(0, 3).map((e) => (e.summary || '').replace(/ \(confidence.*\)/, '')).join(' · ')
+        : 'no replies yet',
+    },
+    {
+      label: 'Call booked',
+      done: booked.length > 0,
+      detail: booked.length
+        ? booked.map((c) => `${c.title || 'Intro call'} · ${c.start_time ? new Date(c.start_time).toLocaleString() : ''}`
+            + (c.calcom_booking_uid ? ` · cal.com/booking/${c.calcom_booking_uid}` : ''))
+        : 'no call booked yet',
+    },
+  ];
+
   return (
     <div className="p-8 max-w-[1100px]">
       <Link to="/leads" className="text-text-dim text-[12px] hover:text-text transition-colors">← All leads</Link>
@@ -220,6 +258,30 @@ export default function LeadDetail() {
           </section>
         </div>
       </div>
+
+      <section className="bg-surface border border-border rounded-xl p-5 mt-6">
+        <h2 className="text-[10px] text-text-muted uppercase tracking-widest font-medium mb-3">
+          Journey — how research becomes a booked call
+        </h2>
+        <ol className="space-y-0">
+          {journey.map((stage, i) => (
+            <li key={stage.label} className="flex gap-3">
+              <div className="flex flex-col items-center">
+                <span className={`w-2.5 h-2.5 rounded-full mt-1.5 shrink-0 ${
+                  stage.done ? 'bg-green' : 'bg-border'
+                }`} />
+                {i < journey.length - 1 && <span className="w-px flex-1 bg-border my-0.5" />}
+              </div>
+              <div className="pb-3">
+                <div className={`text-sm ${stage.done ? 'text-text font-medium' : 'text-text-muted'}`}>
+                  {stage.label}
+                </div>
+                <div className="text-[12px] text-text-dim mt-0.5 break-words">{stage.detail}</div>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </section>
 
       {(lead.events || []).length > 0 && (
         <section className="bg-surface border border-border rounded-xl p-5 mt-6">

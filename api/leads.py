@@ -89,6 +89,25 @@ def get_lead(lead_id: int):
             "id": e.id, "type": e.event_type, "summary": e.summary,
             "created_at": str(e.created_at),
         } for e in evs]
+        # The journey records: emails sent/replied on this lead and the call
+        # the agent booked — the research → email → call chain in one place.
+        t = s.query(db.Thread).filter_by(lead_id=lead_id).first()
+        detail["thread"] = ({"id": t.id, "status": t.status,
+                             "needs_human": t.needs_human} if t else None)
+        calls = (
+            s.query(db.BookedCall)
+            .filter_by(lead_id=lead_id)
+            .order_by(db.BookedCall.start_time.desc())
+            .all()
+        )
+        detail["booked_calls"] = [{
+            "id": c.id,
+            "title": c.title,
+            "start_time": str(c.start_time) if c.start_time else None,
+            "attendee_email": c.attendee_email,
+            "status": c.status,
+            "calcom_booking_uid": c.calcom_booking_uid,
+        } for c in calls]
         return detail
 
 
