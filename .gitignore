@@ -30,3 +30,12 @@ data/*.db
 
 # Logs
 logs/*.log
+
+# Local drafts (PR descriptions etc.)
+_local/
+
+# Eval runs (generated)
+evals/results.json
+logs/*.log
+evals/gate_report.json
+evals/judge_report.json

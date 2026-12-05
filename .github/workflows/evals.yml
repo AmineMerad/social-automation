@@ -1,0 +1,56 @@
+# Eval gate — runs on every PR. Prompts are code; they get regression-tested.
+#
+# Two layers:
+#   1. Merge gate: rules (100% required) + labelled reply set (safety cases
+#      zero-tolerance, accuracy ≥ baseline, set may not shrink) against
+#      evals/baseline.json. Fails the PR on regression.
+#   2. Judge calibration: the draft-quality judge must agree with the
+#      human-rated sample (evals/judge_cases.json) before its scores count.
+#
+# Without GROQ_API_KEY the gate runs in mock mode (harness plumbing only,
+# loud about it) so the repo stays green until keys land. The first run
+# with a real key replaces the mock numbers — update the baseline in the
+# same PR, with the why in the description.
+
+name: evals
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  eval-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install
+        run: pip install -r requirements.txt
+
+      - name: Run eval gate (real LLM when the key exists, mock otherwise)
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: |
+          if [ -z "$GROQ_API_KEY" ]; then
+            echo "::warning::GROQ_API_KEY secret not set — running evals in MOCK mode (harness plumbing only)"
+            python -m evals.run_evals --agent --mock --gate
+            python -m evals.judge --gate
+          else
+            python -m evals.run_evals --agent --gate
+            python -m evals.judge --real --gate
+          fi
+
+      - name: Upload eval reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-reports
+          path: |
+            evals/gate_report.json
+            evals/judge_report.json
+            evals/results.json

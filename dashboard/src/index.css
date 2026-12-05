@@ -1,23 +1,26 @@
 @import "tailwindcss";
 
 @theme {
-  --color-bg: #0a0a0a;
-  --color-surface: #121212;
-  --color-surface-2: #1a1a1a;
-  --color-border: #222222;
-  --color-accent: #dc2626;
-  --color-accent-dim: #991b1b;
-  --color-accent-glow: rgba(220, 38, 38, 0.15);
-  --color-text: #ffffff;
-  --color-text-dim: #888888;
-  --color-text-muted: #555555;
-  --color-green: #22c55e;
-  --color-yellow: #eab308;
-  --color-blue: #3b82f6;
-  --font-display: "Bungee", cursive;
+  --color-bg: #f5f1e8;
+  --color-surface: #fffdf8;
+  --color-surface-2: #eee8dc;
+  --color-border: #e2d9ca;
+  --color-accent: #b94f3b;
+  --color-accent-dim: #923b2c;
+  --color-accent-glow: rgba(185, 79, 59, 0.14);
+  --color-text: #292720;
+  --color-text-dim: #716b60;
+  --color-text-muted: #969083;
+  --color-green: #397a59;
+  --color-yellow: #a87520;
+  --color-blue: #477a99;
   --font-display: "Fredoka", sans-serif;
   --font-mono: "DM Mono", monospace;
   --font-body: "Fredoka", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
 }
 
 body {
@@ -26,6 +29,23 @@ body {
   color: var(--color-text);
   font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+button:not(:disabled),
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  background: rgba(185, 79, 59, 0.18);
+  color: var(--color-text);
 }
 
 ::-webkit-scrollbar {
@@ -40,6 +60,11 @@ body {
 }
 ::-webkit-scrollbar-thumb:hover {
   background: var(--color-text-muted);
+}
+
+*:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
 }
 
 @keyframes fadeSlideUp {

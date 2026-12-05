@@ -6,7 +6,8 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
 
 from api.auth import verify_token
-from api.schemas import PlanResponse, PlanListResponse, ProposeRequest, VoteRequest, IdeaResponse
+from api.schemas import (PlanListResponse, PlanCreateRequest,
+                         ProposeRequest, VoteRequest, AddIdeaRequest)
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/plans", tags=["plans"], dependencies=[Depends(verify_token)])
@@ -54,18 +55,38 @@ def list_plans(year: int | None = None, status: str | None = None) -> PlanListRe
         return PlanListResponse(data=[_plan_to_response(p) for p in plans])
 
 
+@router.post("", status_code=201)
+def create_plan(body: PlanCreateRequest) -> dict:
+    """Create (or get) a plan for a month. With propose_count > 0, the agent
+    drafts that many ideas immediately — same capability as the CLI."""
+    from core import planning
+    try:
+        if (body.propose_count or 0) > 0:
+            planning.propose_ideas(year=body.year, month=body.month, count=body.propose_count)
+        else:
+            planning.get_or_create_plan(body.year, body.month)
+    except RuntimeError as e:
+        raise HTTPException(409, str(e))
+    from core import db
+    with db.Session() as s:
+        plan = (
+            s.query(db.ContentPlan).filter_by(year=body.year, month=body.month).first()
+        )
+        return {"data": _plan_to_response(plan)}
+
+
 @router.get("/{plan_id}")
-def get_plan(plan_id: int) -> PlanResponse:
+def get_plan(plan_id: int) -> dict:
     from core import db
     with db.Session() as s:
         plan = s.get(db.ContentPlan, plan_id)
         if not plan:
             raise HTTPException(404, "Plan not found")
-        return PlanResponse(**_plan_to_response(plan))
+        return {"data": _plan_to_response(plan)}
 
 
 @router.post("/{plan_id}/propose", status_code=201)
-def propose_ideas(plan_id: int, body: ProposeRequest | None = None) -> PlanResponse:
+def propose_ideas(plan_id: int, body: ProposeRequest | None = None) -> dict:
     from core import planning
     from core import db
 
@@ -81,11 +102,11 @@ def propose_ideas(plan_id: int, body: ProposeRequest | None = None) -> PlanRespo
 
     with db.Session() as s:
         plan = s.get(db.ContentPlan, plan_id)
-        return PlanResponse(**_plan_to_response(plan))
+        return {"data": _plan_to_response(plan)}
 
 
 @router.post("/{plan_id}/finalize")
-def finalize_plan(plan_id: int) -> PlanResponse:
+def finalize_plan(plan_id: int) -> dict:
     from core import planning
     from core import db
 
@@ -101,7 +122,7 @@ def finalize_plan(plan_id: int) -> PlanResponse:
 
     with db.Session() as s:
         plan = s.get(db.ContentPlan, plan_id)
-        return PlanResponse(**_plan_to_response(plan))
+        return {"data": _plan_to_response(plan)}
 
 
 @router.post("/{plan_id}/generate", status_code=202)
@@ -126,8 +147,34 @@ def generate_from_plan(plan_id: int) -> dict:
 ideas_router = APIRouter(prefix="/ideas", tags=["ideas"], dependencies=[Depends(verify_token)])
 
 
+@ideas_router.post("/plans/{plan_id}/add", status_code=201)
+def add_idea(plan_id: int, body: AddIdeaRequest) -> dict:
+    """Manually add an idea to a plan — human-written suggestions vote in the
+    same flow as the agent's proposals."""
+    from core import planning, db
+
+    with db.Session() as s:
+        plan = s.get(db.ContentPlan, plan_id)
+        if not plan:
+            raise HTTPException(404, "Plan not found")
+        year, month = plan.year, plan.month
+
+    try:
+        idea = planning.add_idea(year, month, body.title, angle=body.angle or "",
+                                 category=body.category or "",
+                                 day=body.day, rationale=body.rationale or "")
+    except (RuntimeError, ValueError) as e:
+        raise HTTPException(409 if isinstance(e, RuntimeError) else 422, str(e))
+
+    return {"data": {
+        "id": idea.id, "day": idea.day_of_month, "title": idea.title, "angle": idea.angle,
+        "category": idea.category, "rationale": idea.rationale, "status": idea.status,
+        "vote_note": idea.vote_note, "post_id": idea.post_id,
+    }}
+
+
 @ideas_router.post("/{idea_id}/vote")
-def vote_idea(idea_id: int, body: VoteRequest) -> IdeaResponse:
+def vote_idea(idea_id: int, body: VoteRequest) -> dict:
     from core import planning
     from core import db
 
@@ -136,14 +183,14 @@ def vote_idea(idea_id: int, body: VoteRequest) -> IdeaResponse:
     except (LookupError, ValueError) as e:
         raise HTTPException(422, str(e))
 
-    return IdeaResponse(
-        id=idea.id,
-        day=idea.day_of_month,
-        title=idea.title,
-        angle=idea.angle,
-        category=idea.category,
-        rationale=idea.rationale,
-        status=idea.status,
-        vote_note=idea.vote_note,
-        post_id=idea.post_id,
-    )
+    return {"data": {
+        "id": idea.id,
+        "day": idea.day_of_month,
+        "title": idea.title,
+        "angle": idea.angle,
+        "category": idea.category,
+        "rationale": idea.rationale,
+        "status": idea.status,
+        "vote_note": idea.vote_note,
+        "post_id": idea.post_id,
+    }}

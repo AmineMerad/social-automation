@@ -1,0 +1,10 @@
+{
+  "mode": "mock",
+  "updated_at": "2026-12-04T01:23:35.675361+00:00",
+  "min_rules_accuracy": 1.0,
+  "min_agent_accuracy": 0.971,
+  "safety_failures_allowed": 0,
+  "min_cases": 35,
+  "judge_agreement_min": 0.8,
+  "note": "Update deliberately in the same PR that changes the numbers, with the why in the description."
+}

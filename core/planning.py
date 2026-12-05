@@ -11,7 +11,7 @@ log = logging.getLogger(__name__)
 
 
 def _resolve_month(year: int | None, month: int | None) -> tuple[int, int]:
-    today = datetime.now(timezone.utc)()
+    today = datetime.now(timezone.utc)
     if year is None or month is None:
         if today.month == 12:
             return today.year + 1, 1
@@ -80,6 +80,35 @@ def propose_ideas(year: int | None = None, month: int | None = None,
     return plan
 
 
+def add_idea(year: int | None, month: int | None, title: str, angle: str = "",
+             category: str = "", day: int | None = None, rationale: str = "") -> db.PostIdea:
+    """Add a human-written idea to a plan — the team's own suggestions belong
+    in the same voting flow as the agent's proposals."""
+    title = title.strip()
+    if not title:
+        raise ValueError("idea title is required")
+    plan = get_or_create_plan(year, month)
+    if plan.status == "generated":
+        raise RuntimeError(f"Plan {plan.year}-{plan.month:02d} is already generated")
+    with db.Session() as s:
+        idea = db.PostIdea(
+            plan_id=plan.id,
+            day_of_month=day or 1,
+            title=title,
+            angle=angle.strip(),
+            category=category.strip(),
+            rationale=rationale.strip(),
+            status="proposed",
+        )
+        s.add(idea)
+        plan = s.get(db.ContentPlan, plan.id)
+        plan.status = "voting"
+        s.commit()
+        s.refresh(idea)
+        log.info(f"Human idea added to {plan.year}-{plan.month:02d}: {title[:60]}")
+        return idea
+
+
 def vote_idea(idea_id: int, decision: str, note: str = "") -> db.PostIdea:
     """Approve or reject a proposed idea."""
     decision = decision.lower()
@@ -93,7 +122,7 @@ def vote_idea(idea_id: int, decision: str, note: str = "") -> db.PostIdea:
             raise LookupError(f"No idea with id {idea_id}")
         idea.status = status
         idea.vote_note = note.strip() or None
-        idea.voted_at = datetime.now(timezone.utc)()
+        idea.voted_at = datetime.now(timezone.utc)
         s.commit()
         s.refresh(idea)
         log.info(f"Idea #{idea_id} → {status}")
@@ -107,14 +136,16 @@ def finalize_plan(year: int | None = None, month: int | None = None) -> db.Conte
         plan = s.query(db.ContentPlan).filter_by(year=year, month=month).first()
         if not plan:
             raise RuntimeError(f"No plan for {year}-{month:02d} — run plan propose first")
+        decided = [i for i in plan.ideas if i.status != "rejected"]
         approved = [i for i in plan.ideas if i.status == "approved"]
-        if len(approved) < settings.posts_per_month:
+        required = max(1, len(decided))
+        if len(approved) < required:
             raise RuntimeError(
-                f"Need {settings.posts_per_month} approved ideas, have {len(approved)}. "
-                "Run `python main.py plan list` and vote on more."
+                f"Need {required} approved ideas (every non-rejected one), have {len(approved)}. "
+                "Run `python main.py plan list` and vote on the rest."
             )
         plan.status = "approved"
-        plan.finalized_at = datetime.now(timezone.utc)()
+        plan.finalized_at = datetime.now(timezone.utc)
         s.commit()
         s.refresh(plan)
         log.info(f"✓ Plan {year}-{month:02d} finalized with {len(approved)} ideas")
@@ -132,9 +163,16 @@ def list_ideas(plan_id: int | None = None, status: str | None = None) -> list[db
 
 
 def get_plan(year: int | None = None, month: int | None = None) -> db.ContentPlan | None:
+    from sqlalchemy.orm import selectinload
     year, month = _resolve_month(year, month)
     with db.Session() as s:
-        return s.query(db.ContentPlan).filter_by(year=year, month=month).first()
+        plan = (
+            s.query(db.ContentPlan)
+            .options(selectinload(db.ContentPlan.ideas))
+            .filter_by(year=year, month=month)
+            .first()
+        )
+        return plan
 
 
 def approved_ideas_for_plan(plan: db.ContentPlan) -> list[db.PostIdea]:
