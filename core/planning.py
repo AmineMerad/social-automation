@@ -107,11 +107,13 @@ def finalize_plan(year: int | None = None, month: int | None = None) -> db.Conte
         plan = s.query(db.ContentPlan).filter_by(year=year, month=month).first()
         if not plan:
             raise RuntimeError(f"No plan for {year}-{month:02d} — run plan propose first")
+        decided = [i for i in plan.ideas if i.status != "rejected"]
         approved = [i for i in plan.ideas if i.status == "approved"]
-        if len(approved) < settings.posts_per_month:
+        required = max(1, len(decided))
+        if len(approved) < required:
             raise RuntimeError(
-                f"Need {settings.posts_per_month} approved ideas, have {len(approved)}. "
-                "Run `python main.py plan list` and vote on more."
+                f"Need {required} approved ideas (every non-rejected one), have {len(approved)}. "
+                "Run `python main.py plan list` and vote on the rest."
             )
         plan.status = "approved"
         plan.finalized_at = datetime.now(timezone.utc)
@@ -132,9 +134,16 @@ def list_ideas(plan_id: int | None = None, status: str | None = None) -> list[db
 
 
 def get_plan(year: int | None = None, month: int | None = None) -> db.ContentPlan | None:
+    from sqlalchemy.orm import selectinload
     year, month = _resolve_month(year, month)
     with db.Session() as s:
-        return s.query(db.ContentPlan).filter_by(year=year, month=month).first()
+        plan = (
+            s.query(db.ContentPlan)
+            .options(selectinload(db.ContentPlan.ideas))
+            .filter_by(year=year, month=month)
+            .first()
+        )
+        return plan
 
 
 def approved_ideas_for_plan(plan: db.ContentPlan) -> list[db.PostIdea]:
