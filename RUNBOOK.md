@@ -19,7 +19,7 @@ Optional: `LANGSMITH_API_KEY` (graph tracing), `LANGSMITH_PROJECT=ledgerwise-gtm
 
 ```bash
 cp .env.example .env           # paste the keys
-python -m core.db              # fresh db (data/gtm.db)
+python -m core.db              # fresh db (data/gtm.db, or DATABASE_URL if set)
 python main.py leads discover --target 12   # first run: small, watch it work
 ```
 
@@ -54,9 +54,10 @@ the discovery queries in `core/research.py` once — that's normal.
   separate frontend deploy needed).
 - Set the secret env vars in the Render dashboard (`GROQ_API_KEY`,
   `APIFY_API_TOKEN`, `RESEND_*`, `CALCOM_*`, optional `DASHBOARD_API_KEY`).
-- Free tier has an **ephemeral disk**: `data/gtm.db` resets on redeploy. For
-  the demo window that's fine; for persistent history add the disk block from
-  `render.yaml` (needs a paid instance tier).
+- Free tier has an **ephemeral disk**, so set `DATABASE_URL` to your Supabase
+  Postgres URI (Project Settings → Database). Tables are created on first boot.
+  To carry over local data: `DATABASE_URL=... python -m core.migrate_to_postgres data/gtm.db`
+  (refuses to run if the target already has rows).
 - Point the Resend webhook (`email.received`) and any Cal.com webhook
   (`/webhooks/calcom`) at the Render URL. Note: the service spins down after
   ~15 min idle on free — the first inbound webhook pays a cold start.

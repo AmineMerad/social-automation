@@ -1,4 +1,4 @@
-"""SQLite models — tracks every post, every comment, every reply.
+"""Database models — SQLite locally, Supabase Postgres in production.
 Run `python -m core.db` to initialise once."""
 from __future__ import annotations
 
@@ -15,8 +15,25 @@ from core.config import settings
 
 log = logging.getLogger(__name__)
 
-DB_PATH = settings.data_dir / "gtm.db"
-engine = create_engine(f"sqlite:///{DB_PATH}", echo=False, future=True)
+DB_PATH = settings.data_dir / "gtm.db"          # only used by the sqlite fallback
+DATABASE_URL = settings.database_url.strip()
+
+
+def _engine():
+    """Postgres when DATABASE_URL is set (Render/Supabase), sqlite otherwise."""
+    if not DATABASE_URL:
+        return create_engine(f"sqlite:///{DB_PATH}", echo=False, future=True)
+    url = DATABASE_URL
+    if url.startswith("postgres") and "sslmode=" not in url:
+        url += ("&" if "?" in url else "?") + "sslmode=require"
+    kwargs: dict = {"echo": False, "future": True, "pool_pre_ping": True}
+    if url.startswith("postgres"):
+        # Recycle before Supabase's pooler drops idle connections (~5 min)
+        kwargs["pool_recycle"] = 280
+    return create_engine(url, **kwargs)
+
+
+engine = _engine()
 Session = sessionmaker(bind=engine, future=True, expire_on_commit=False)
 Base = declarative_base()
 
@@ -26,8 +43,8 @@ class Post(Base):
     __tablename__ = "posts"
 
     id = Column(Integer, primary_key=True)
-    created_at = Column(DateTime, default=datetime.now(timezone.utc))
-    scheduled_for = Column(DateTime, index=True)
+    created_at = Column(DateTime(timezone=True), default=datetime.now(timezone.utc))
+    scheduled_for = Column(DateTime(timezone=True), index=True)
 
     niche = Column(String, default="Ledgerwise")
     caption = Column(Text)              # base caption (platform variants below)
@@ -45,8 +62,8 @@ class ContentPlan(Base):
     year = Column(Integer, index=True)
     month = Column(Integer, index=True)
     status = Column(String, default="voting")  # voting | approved | generated
-    created_at = Column(DateTime, default=datetime.now(timezone.utc))
-    finalized_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=datetime.now(timezone.utc))
+    finalized_at = Column(DateTime(timezone=True), nullable=True)
 
     ideas = relationship("PostIdea", back_populates="plan", cascade="all, delete-orphan")
 
@@ -57,8 +74,8 @@ class PostIdea(Base):
 
     id = Column(Integer, primary_key=True)
     plan_id = Column(Integer, ForeignKey("content_plans.id"), index=True)
-    created_at = Column(DateTime, default=datetime.now(timezone.utc))
-    voted_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=datetime.now(timezone.utc))
+    voted_at = Column(DateTime(timezone=True), nullable=True)
 
     day_of_month = Column(Integer)
     title = Column(String)
@@ -79,7 +96,7 @@ class BlocklistEntry(Base):
     __tablename__ = "blocklist"
 
     id = Column(Integer, primary_key=True)
-    created_at = Column(DateTime, default=datetime.now(timezone.utc))
+    created_at = Column(DateTime(timezone=True), default=datetime.now(timezone.utc))
     pattern = Column(String, unique=True, index=True)  # email or domain, lowercase
     reason = Column(Text)
     source_thread_id = Column(Integer, nullable=True)
@@ -90,8 +107,8 @@ class Lead(Base):
     __tablename__ = "leads"
 
     id = Column(Integer, primary_key=True)
-    created_at = Column(DateTime, default=datetime.now(timezone.utc))
-    updated_at = Column(DateTime, default=datetime.now(timezone.utc))
+    created_at = Column(DateTime(timezone=True), default=datetime.now(timezone.utc))
+    updated_at = Column(DateTime(timezone=True), default=datetime.now(timezone.utc))
 
     name = Column(String, index=True)
     domain = Column(String, index=True)
@@ -126,7 +143,7 @@ class EmailDraft(Base):
     __tablename__ = "email_drafts"
 
     id = Column(Integer, primary_key=True)
-    created_at = Column(DateTime, default=datetime.now(timezone.utc))
+    created_at = Column(DateTime(timezone=True), default=datetime.now(timezone.utc))
 
     lead_id = Column(Integer, ForeignKey("leads.id"), index=True, nullable=False)
     subject = Column(Text)
@@ -138,10 +155,10 @@ class EmailDraft(Base):
     status = Column(String, default="draft", index=True)
     # draft → approved → sent | rejected | edited(approved with human edits)
     approved_by = Column(String)
-    approved_at = Column(DateTime, nullable=True)
+    approved_at = Column(DateTime(timezone=True), nullable=True)
     edited_body = Column(Text, nullable=True)
     human_note = Column(Text)
-    sent_at = Column(DateTime, nullable=True)
+    sent_at = Column(DateTime(timezone=True), nullable=True)
     resend_email_id = Column(String)
 
     rule_check_json = Column(Text, default="{}")  # result of compliance checks
@@ -154,8 +171,8 @@ class Thread(Base):
     __tablename__ = "threads"
 
     id = Column(Integer, primary_key=True)
-    created_at = Column(DateTime, default=datetime.now(timezone.utc))
-    updated_at = Column(DateTime, default=datetime.now(timezone.utc))
+    created_at = Column(DateTime(timezone=True), default=datetime.now(timezone.utc))
+    updated_at = Column(DateTime(timezone=True), default=datetime.now(timezone.utc))
 
     lead_id = Column(Integer, ForeignKey("leads.id"), index=True, nullable=False)
     subject = Column(String)
@@ -176,7 +193,7 @@ class EmailMessage(Base):
     __tablename__ = "email_messages"
 
     id = Column(Integer, primary_key=True)
-    created_at = Column(DateTime, default=datetime.now(timezone.utc))
+    created_at = Column(DateTime(timezone=True), default=datetime.now(timezone.utc))
 
     thread_id = Column(Integer, ForeignKey("threads.id"), index=True, nullable=False)
     direction = Column(String)   # out | in
@@ -203,14 +220,14 @@ class BookedCall(Base):
     __tablename__ = "booked_calls"
 
     id = Column(Integer, primary_key=True)
-    created_at = Column(DateTime, default=datetime.now(timezone.utc))
+    created_at = Column(DateTime(timezone=True), default=datetime.now(timezone.utc))
 
     thread_id = Column(Integer, ForeignKey("threads.id"), index=True, nullable=True)
     lead_id = Column(Integer, ForeignKey("leads.id"), index=True, nullable=False)
     calcom_booking_id = Column(String, index=True)
     calcom_booking_uid = Column(String, index=True)
-    start_time = Column(DateTime, index=True)
-    end_time = Column(DateTime, nullable=True)
+    start_time = Column(DateTime(timezone=True), index=True)
+    end_time = Column(DateTime(timezone=True), nullable=True)
     timezone = Column(String)
     attendee_email = Column(String)
     status = Column(String, default="booked")  # booked|cancelled|completed
@@ -231,8 +248,8 @@ class DiscoveryRun(Base):
 
     id = Column(Integer, primary_key=True)
     kind = Column(String, default="discovery", index=True)
-    started_at = Column(DateTime, default=datetime.now(timezone.utc), index=True)
-    finished_at = Column(DateTime, nullable=True)
+    started_at = Column(DateTime(timezone=True), default=datetime.now(timezone.utc), index=True)
+    finished_at = Column(DateTime(timezone=True), nullable=True)
     status = Column(String, default="running")  # running | done | error | refused
     target = Column(Integer, default=30)
     leads_created = Column(Integer, default=0)
@@ -252,7 +269,7 @@ class AgentEvent(Base):
     __tablename__ = "agent_events"
 
     id = Column(Integer, primary_key=True)
-    created_at = Column(DateTime, default=datetime.now(timezone.utc), index=True)
+    created_at = Column(DateTime(timezone=True), default=datetime.now(timezone.utc), index=True)
     event_type = Column(String, index=True)  # research|qualify|draft|reply|classify|blocklist|booking|handoff
     lead_id = Column(Integer, nullable=True)
     thread_id = Column(Integer, nullable=True)
@@ -276,7 +293,14 @@ def log_agent_event(event_type: str, lead_id: int | None = None,
 
 
 def _migrate_columns() -> None:
-    """Add columns introduced after first deploy (SQLite has no ALTER IF NOT EXISTS)."""
+    """Add columns introduced after first deploy (SQLite has no ALTER IF NOT EXISTS).
+
+    Postgres deployments start from a fresh Supabase database — create_all
+    already builds the current schema, so these legacy migrations are
+    sqlite-only.
+    """
+    if engine.dialect.name != "sqlite":
+        return
     import sqlalchemy as sa
     with engine.connect() as conn:
         rows = conn.execute(sa.text("PRAGMA table_info(email_messages)")).fetchall()
@@ -310,6 +334,13 @@ def init_db() -> None:
     _migrate_columns()
 
 
+def describe() -> str:
+    """Where the data actually lives (for CLI startup messages)."""
+    if not DATABASE_URL:
+        return f"sqlite at {DB_PATH}"
+    return f"postgres at {engine.url.render_as_string(hide_password=True)}"
+
+
 if __name__ == "__main__":
     init_db()
-    print(f"DB initialised at {DB_PATH}")
+    print(f"DB initialised: {describe()}")

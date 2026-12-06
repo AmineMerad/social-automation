@@ -61,6 +61,10 @@ class Settings(BaseSettings):
     max_discovery_runs_per_day: int = 3
     discovery_soft_budget_usd: float = 3.5  # of Apify's $5/month
 
+    # Persistence — Supabase Postgres in production (Render's disk is
+    # ephemeral); empty = local SQLite at data/gtm.db
+    database_url: str = ""
+
     # Dashboard API — FastAPI server for frontend
     dashboard_api_key: str = ""
 

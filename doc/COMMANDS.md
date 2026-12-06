@@ -4,7 +4,7 @@
 
 | Command | Description |
 |---------|-------------|
-| `init` | Create SQLite database and directories |
+| `init` | Create the database (SQLite, or Postgres via `DATABASE_URL`) and directories |
 | `generate-month` | Plan and generate 15 posts for next month |
 | `publish-now` | Publish all due posts |
 | `poll-comments` | One-shot comment fetch + AI reply |

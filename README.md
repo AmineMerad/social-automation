@@ -131,7 +131,7 @@ that produced them, so history survives restarts.
 | Booking | Cal.com API v2 | Real slots, real bookings |
 | Orchestration | LangGraph | Three capability graphs + goal router |
 | Tracing | LangSmith | Free dev tier; complements the `agent_events` audit table |
-| Backend | FastAPI + SQLAlchemy / SQLite | Survives deploys on a volume |
+| Backend | FastAPI + SQLAlchemy / SQLite locally, Supabase Postgres in production (`DATABASE_URL`) | Persists across Render deploys |
 | Dashboard | React + Vite | Light theme; Leads / Lead detail / Email review / Inbox / Calls / Runs / Content / Settings |
 | Deploy | Docker → Render | One service: the image serves API + dashboard; free tier (ephemeral disk documented in `render.yaml`) |
 

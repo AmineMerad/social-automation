@@ -1,5 +1,5 @@
 """CLI entry point. Subcommands:
-  init              — create the SQLite database
+  init              — create the database (SQLite, or Postgres via DATABASE_URL)
   serve             — start the FastAPI server (API + dashboard)
   leads             — lead platform: discover, list, qualify, draft
   reply             — reply agent: feed a fake inbound reply through the graph
@@ -25,9 +25,9 @@ console = Console()
 
 @app.command()
 def init():
-    """Create the SQLite database and required directories."""
+    """Create the database (SQLite locally, Supabase Postgres when configured) and directories."""
     db.init_db()
-    console.print(f"✓ DB ready at {db.DB_PATH}", style="green")
+    console.print(f"✓ DB ready: {db.describe()}", style="green")
 
 
 @app.command()
