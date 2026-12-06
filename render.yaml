@@ -4,15 +4,11 @@
 #
 # Deploy: Render → New → Blueprint → point at this repo, or `render blueprint launch`.
 #
-# Free-tier note: Render's free web service has an EPHEMERAL disk — data/gtm.db
-# resets on every deploy/restart, and the service spins down after ~15 min idle
-# (the first webhook request after idle pays a cold start). For the demo window
-# that's acceptable; for persistent history add `disk` + a paid instance tier:
-#   disk:
-#     name: gtm-data
-#     mountPath: /app/data
-#     sizeGB: 1
-# and set instancePlan: starter.
+# Free-tier note: Render's free web service has an EPHEMERAL disk, so data lives
+# in Supabase Postgres via DATABASE_URL (set it in the dashboard). Without it the
+# app falls back to local SQLite, which resets on every deploy/restart. The
+# service also spins down after ~15 min idle (the first webhook request after
+# idle pays a cold start).
 
 services:
   - type: web
@@ -40,6 +36,8 @@ services:
         sync: false            # python main.py calls event-types lists the ids
       - key: LANGSMITH_API_KEY
         sync: false
+      - key: DATABASE_URL
+        sync: false            # Supabase Postgres URI (pooler); empty = ephemeral SQLite
       # ── behavior ──
       - key: RESEARCH_BACKEND
         value: apify
