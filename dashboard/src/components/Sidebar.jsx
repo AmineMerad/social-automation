@@ -107,20 +107,6 @@ export default function Sidebar() {
             )}
           </NavLink>
         ))}
-
-        <div className="hidden md:block px-3 pt-5 pb-1 text-[10px] text-text-muted uppercase tracking-widest font-medium">Content · Ledgerwise</div>
-        <NavLink
-          to="/plans"
-          className={({ isActive }) =>
-            `hidden md:flex items-center px-3 py-2 rounded-lg text-sm transition-all duration-150 ${
-              isActive
-                ? 'bg-surface-2 text-text font-medium'
-                : 'text-text-muted hover:text-text-dim hover:bg-surface-2'
-            }`
-          }
-        >
-          Ideas &amp; votes
-        </NavLink>
       </nav>
 
       <div className="hidden md:block px-5 py-4 border-t border-border">

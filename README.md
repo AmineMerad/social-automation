@@ -12,7 +12,7 @@ proposed by the agent, captions generated per channel, approved by the team.
 Three AI capabilities, chained by **LangGraph** graphs (`orchestration/`).
 Control flow lives in the graphs; capability code lives in `core/` and
 `agents/` — graphs route state, they don't reimplement anything. Every graph
-step is traced to **LangSmith** (when tracing is enabled) and logged to an
+step is traced to **LangSmith** (tracing enabled) and logged to an
 `agent_events` audit table in the database.
 
 ```mermaid
@@ -93,6 +93,24 @@ team votes on each idea; once every non-rejected idea is decided, the plan
 finalizes and the agent generates caption sets per channel (LinkedIn / X /
 Instagram / TikTok) in Ledgerwise's voice. Team approval gates every step.
 
+## Calls & the calendar
+
+Booking runs on the team's real Cal.com availability (`integrations/calcom.py`
+— API v2; the event type, e.g. "Intro call, 30m", is configured once in
+Settings → Calendar). Three booking paths, all recorded on the Calls page and
+on the lead's Journey timeline:
+
+1. **The agent books** — a prospect who wants a call gets real open slots
+   offered in the reply; when they confirm a time that was actually offered
+   (the exact ISO times are stored on the outbound message), the agent books
+   it via Cal.com. A confirm for a time we never offered goes to a human.
+2. **The team books** — open any conversation in the Inbox → **Book a call**
+   → click one of the next 7 days' real slots; the lead is booked in Cal.com,
+   the thread flips to `booked`, and the call shows with its
+   `cal.com/booking/<uid>` link.
+3. **Directly in Cal.com** — works as always, but stays invisible to the
+   platform (no thread linkage), so use it only for non-lead meetings.
+
 ## The client's rules, enforced in code (`core/rules.py`)
 
 | # | Rule | Enforcement |
@@ -157,9 +175,9 @@ Or with the Makefile: `make init && make dev` (both servers), `make check`,
 |---|---|
 | `GROQ_API_KEY` | console.groq.com |
 | `APIFY_API_TOKEN` | apify.com → Settings → API & Integrations |
-| `RESEND_API_KEY` + `RESEND_FROM` | resend.com (verified sender) |
+| `RESEND_API_KEY` + `RESEND_FROM` | resend.com — set from **Settings → Email** in the dashboard (domain verified at resend.com/domains first) |
 | `REPLY_INBOX_WEBHOOK_SECRET` | Resend → Webhooks → signing secret (svix) |
-| `CALCOM_API_KEY` + `CALCOM_EVENT_TYPE_ID` | cal.com → Settings → Developer |
+| `CALCOM_API_KEY` + `CALCOM_EVENT_TYPE_ID` | cal.com → Settings → Developer — set from **Settings → Calendar** in the dashboard (it can list your event types to pick the id) |
 | `LANGSMITH_API_KEY` + `LANGSMITH_TRACING=true` | smith.langchain.com (optional) |
 | `MAX_DISCOVERY_RUNS_PER_DAY`, `DISCOVERY_SOFT_BUDGET_USD` | optional cost guardrails |
 | `DASHBOARD_API_KEY` | optional: require it as a login for the dashboard |
@@ -225,9 +243,7 @@ loud mock mode so the repo stays green until the key lands.
    passed or failed — open the run in Actions and download `eval-reports`
    to see exactly which cases moved.
 
-To give the gate its real LLM: GitHub repo → **Settings → Secrets and
-variables → Actions → New repository secret**, name `GROQ_API_KEY`, value
-from console.groq.com. The judge's own accuracy ceiling stays calibrated
+The CI gate have its LLM in the GitHub repo The judge's own accuracy ceiling stays calibrated
 by `evals/judge_cases.json` regardless of which model runs it.
 
 Update the baseline deliberately, in the same PR that changes the numbers,
